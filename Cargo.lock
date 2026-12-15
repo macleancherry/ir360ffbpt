@@ -26,6 +26,10 @@ dependencies = [
 [[package]]
 name = "output"
 version = "0.0.2"
+dependencies = [
+ "pacer",
+ "windows",
+]
 
 [[package]]
 name = "pacer"
