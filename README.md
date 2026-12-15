@@ -61,6 +61,15 @@ Releases are built by GitHub Actions on `windows-latest`; no local build is
 needed. To build yourself: Rust stable, target `x86_64-pc-windows-msvc`,
 `cargo build --release`.
 
+## Releasing
+
+Releases are automatic. To cut one, change `version` under
+`[workspace.package]` in `Cargo.toml` in a PR (e.g. `0.1.0`, or
+`0.3.0-beta.1` for a tester pre-release). When it merges to `main`, the
+Release workflow builds it, creates the `v<version>` tag and publishes the
+GitHub Release with the zip and `SHA256SUMS.txt`. Pushes that don't change
+the version are skipped. Pushing a `v*` tag by hand also works.
+
 ## Licence
 
 MIT. Free to use, share or fork. ffb360 contains no code from irFFB or MAIRA.
