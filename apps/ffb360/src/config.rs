@@ -11,9 +11,6 @@ use serde::Deserialize;
 
 use crate::profiles;
 
-/// New profiles start with this safety limit (TR4).
-pub const FIRST_DRIVE_LIMIT: f32 = 0.25;
-
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -23,9 +20,13 @@ pub struct Profile {
     pub model: String,
     /// The base's peak torque; maps to 100%.
     pub max_torque_nm: f32,
-    /// Strength: 1.0 = 100%, higher is stronger.
+    /// Use `gain` and `max_output`. Off means exact pass-through. `None`
+    /// only while parsing a file written before this setting existed.
+    #[serde(default)]
+    pub adjust: Option<bool>,
+    /// Strength: 1.0 = 100%, higher is stronger. Used only with `adjust`.
     pub gain: f32,
-    /// Safety limit, 0.0 to 1.0.
+    /// Safety limit, 0.0 to 1.0. Used only with `adjust`.
     pub max_output: f32,
     pub invert: bool,
 }
@@ -36,15 +37,16 @@ impl Default for Profile {
             name: String::new(),
             model: profiles::OTHER.into(),
             max_torque_nm: profiles::UNKNOWN_PEAK_NM,
+            adjust: Some(false),
             gain: 1.0,
-            max_output: FIRST_DRIVE_LIMIT,
+            max_output: 1.0,
             invert: false,
         }
     }
 }
 
 impl Profile {
-    /// A first-drive profile for a newly seen device.
+    /// An exact pass-through profile for a newly seen device.
     pub fn new_for(d: &DeviceInfo) -> Profile {
         let mut p = Profile {
             name: d.name.clone(),
@@ -57,16 +59,49 @@ impl Profile {
         p
     }
 
+    /// Strength and safety limit are in use. Files from before `adjust`
+    /// existed count as adjusted if they changed either from 100%.
+    pub fn adjusting(&self) -> bool {
+        self.adjust
+            .unwrap_or(self.gain != 1.0 || self.max_output != 1.0)
+    }
+
+    /// Exact pass-through unless adjusting: iRacing's N·m mapped 1:1 onto
+    /// the base's range, nothing else.
     pub fn scaling(&self) -> Scaling {
+        let (gain, max_output) = if self.adjusting() {
+            (self.gain, self.max_output)
+        } else {
+            (1.0, 1.0)
+        };
         Scaling {
-            gain: self.gain,
+            gain,
             max_torque_nm: self.max_torque_nm,
             invert: self.invert,
-            max_output: self.max_output,
+            max_output,
         }
     }
 
+    /// For the log.
+    pub fn describe(&self) -> String {
+        let s = self.scaling();
+        let mode = if self.adjusting() {
+            format!(
+                "strength {:.0}%, limit {:.0}%",
+                s.gain * 100.0,
+                s.max_output * 100.0
+            )
+        } else {
+            "exact pass-through".into()
+        };
+        format!(
+            "{}, peak {} N·m, {mode}, invert {}",
+            self.model, self.max_torque_nm, self.invert
+        )
+    }
+
     fn validate(&mut self, key: &str, warn: &mut Vec<String>) {
+        self.adjust = Some(self.adjusting());
         let d = Profile::default();
         if !self.gain.is_finite() || self.gain < 0.0 {
             warn.push(format!(
@@ -226,6 +261,10 @@ impl Config {
                 "base's peak torque (maps to 100%)",
             );
             s += &line(
+                format!("adjust = {}", p.adjusting()),
+                "false: exact pass-through (gain and max_output unused)",
+            );
+            s += &line(
                 format!("gain = {:?}", p.gain),
                 "strength: 1.0 = 100%, higher = stronger",
             );
@@ -327,16 +366,35 @@ mod tests {
     }
 
     #[test]
-    fn new_profiles_are_first_drive_safe() {
-        let p = Profile::new_for(&r12());
+    fn new_profiles_are_exact_pass_through() {
+        let mut p = Profile::new_for(&r12());
         assert_eq!((p.model.as_str(), p.max_torque_nm), ("MOZA R12", 12.0));
-        assert_eq!(p.max_output, FIRST_DRIVE_LIMIT);
+        assert!(!p.adjusting());
+        // Stored strength and limit are ignored until adjust is on.
+        p.gain = 0.5;
+        p.max_output = 0.25;
+        assert_eq!(p.scaling().apply(6.0), 0.5);
+        assert_eq!(p.scaling().apply(30.0), 1.0);
+        p.adjust = Some(true);
+        assert_eq!(p.scaling().apply(6.0), 0.25);
         let other = Profile::new_for(&DeviceInfo {
             name: "Mystery DD".into(),
             vid: 1,
             pid: 2,
         });
         assert_eq!((other.model.as_str(), other.max_torque_nm), ("Other", 10.0));
+    }
+
+    #[test]
+    fn older_profiles_keep_their_adjustments() {
+        let text = "[wheels.\"346E:0006\"]\nmax_torque_nm = 12.0\nmax_output = 0.25\n";
+        let (c, _) = Config::parse(text).unwrap();
+        let p = c.profile(&r12()).unwrap();
+        assert_eq!(p.adjust, Some(true));
+        assert_eq!(p.scaling().max_output, 0.25);
+        let text = "[wheels.\"346E:0006\"]\nmax_torque_nm = 12.0\n";
+        let (c, _) = Config::parse(text).unwrap();
+        assert_eq!(c.profile(&r12()).unwrap().adjust, Some(false));
     }
 
     #[test]

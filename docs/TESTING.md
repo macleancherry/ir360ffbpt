@@ -45,14 +45,16 @@ numbers or device paths.
 ## 2. First drive (from v0.3.0)
 
 1. Delete any old `ffb360.toml`, run `ffb360.exe`. The setup window should
-   open by itself with the R12 selected and **MOZA R12** / 12 N·m filled in,
-   Safety limit 25%.
+   open by itself with the R12 selected, **MOZA R12** / 12 N·m filled in and
+   **Adjust strength and safety limit** unticked. For this first drive, tick
+   it and set **Safety limit** to 25%.
 2. Click **Test**. The wheel should turn left, then right, gently. If it went
    right first, tick **Invert direction**, test again, and note it on the
    issue (it means iRacing's torque sign is the other way round from what
    ffb360 assumes).
 3. Follow [SETUP.md](SETUP.md): **Fix app.ini** (iRacing closed), iRacing
-   FFB off, Pit House closed. **Save**.
+   FFB off, Pit House closed. **Save**. (Saving a new wheel without pressing
+   Test should ask you to confirm.)
 4. Quit and run `ffb360 --console` so you can watch the log and stats.
 5. Start iRacing and go on track. The console should show `wheel acquired`
    with the R12's name, then a stats line each second.
@@ -60,7 +62,8 @@ numbers or device paths.
 
 ## 3. Full strength
 
-Open setup, raise **Safety limit** to 100%, Save, and drive 10 laps. Compare feel with native
+Open setup, untick **Adjust strength and safety limit** (exact pass-through),
+Save, and drive 10 laps. Compare feel with native
 (`loadMozaAPI=1`) and MAIRA.
 
 ## 4. Zero-force checks
@@ -99,7 +102,7 @@ for comparison.
 - **Optimise timing** takes about 5 seconds and shows the spin it picked
   and the CPU it expects; the Timing precision slider moves to it.
 - **Cancel** leaves `ffb360.toml` unchanged; **Save** applies straight away
-  (hover the tray: the safety limit line changes).
+  (hover the tray: `Output limited to N%` appears while a limit is set).
 - Tray → **Save diagnostics** puts `ffb360-diagnostics-<date>.zip` on the
   Desktop. Open it: `ffb360.log`, `ffb360.toml`, `system.txt`, `hid.txt`;
   your Windows user name should appear nowhere.

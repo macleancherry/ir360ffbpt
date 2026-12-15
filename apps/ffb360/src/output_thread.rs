@@ -84,14 +84,8 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                 match active.as_ref().and_then(|d| config.profile(d)) {
                     Some(p) => {
                         s.set_scaling(p.scaling());
-                        set_active(&shared, active, p.max_output);
-                        log::info!(
-                            "profile applied: strength {:.0}%, peak {} N·m, limit {:.0}%, invert {}",
-                            p.gain * 100.0,
-                            p.max_torque_nm,
-                            p.max_output * 100.0,
-                            p.invert
-                        );
+                        set_active(&shared, active, p.scaling().max_output);
+                        log::info!("profile applied: {}", p.describe());
                     }
                     None => {
                         let _ = s.stop(clock::now());
@@ -225,16 +219,14 @@ fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, Str
     );
     s.start().map_err(|e| e.to_string())?;
     log::info!(
-        "wheel acquired: {} [{}], {}, strength {:.0}%, limit {:.0}%",
+        "wheel acquired: {} [{}], {}",
         d.name,
         profiles::key(d),
-        p.model,
-        p.gain * 100.0,
-        p.max_output * 100.0
+        p.describe()
     );
     if let Some(brand) = profiles::native_360_brand(d) {
         log::info!("{brand} bases have native 360 Hz in iRacing; ffb360 adds little for them");
     }
-    set_active(shared, Some(d.clone()), p.max_output);
+    set_active(shared, Some(d.clone()), p.scaling().max_output);
     Ok(s)
 }

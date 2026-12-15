@@ -12,12 +12,11 @@ Five minutes from download to driving. Full details are in
    (or right-click the tray icon → **Set up wheel...**).
    - Pick your wheel and its **Base model**. For a base not in the list pick
      **Other** and type its peak torque from the spec sheet.
-   - **Strength**: 100% passes iRacing's torque through as is. Higher is
-     stronger.
-   - **Safety limit** starts at 25% for the first drive. Raise it once you
-     know the direction is right.
    - Click **Test**: the wheel turns gently left, then right. If it went right
      first, tick **Invert direction** and test again.
+   - Leave **Adjust strength and safety limit** unticked for exact
+     pass-through. Tick it if you want to change **Strength** (higher is
+     stronger) or cap output with **Safety limit**.
 
    <!-- Screenshot: setup window (TODO: capture on the sim PC) -->
 
@@ -32,8 +31,6 @@ Five minutes from download to driving. Full details are in
 
 5. **Save**, start iRacing and drive. Hover the tray icon to see
    `Streaming at 360 Hz` and the CPU ffb360 is using.
-
-After a couple of laps, open setup again and raise **Safety limit** to 100%.
 
 ## Timing precision (optional)
 
