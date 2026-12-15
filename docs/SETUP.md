@@ -35,6 +35,9 @@ In iRacing, open **Options → Controls** and untick **Enable force feedback**.
 Set up your base in Pit House first, then close it. Open it again only when
 you want to change base settings. Whatever is set on the base stays.
 
+ffb360 does not replace Pit House. Keep it installed for firmware updates and
+base settings.
+
 ## 4. Run ffb360 and set up the wheel
 
 Unzip the release anywhere and run `ffb360.exe`. It starts in the tray. The

@@ -26,7 +26,8 @@ Five minutes from download to driving. Full details are in
    first). In iRacing, untick **Options → Controls → Enable force feedback**.
 
 4. **Close Pit House** while driving. Set the base up in Pit House first;
-   its settings stay on the base.
+   its settings stay on the base. Keep Pit House installed: you still need it
+   for firmware updates and base settings.
 
 5. **Save**, start iRacing and drive. Hover the tray icon to see
    `Streaming at 360 Hz` and the CPU ffb360 is using.

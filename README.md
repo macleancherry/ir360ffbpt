@@ -94,6 +94,13 @@ ffb360 works with any wheelbase that supports DirectInput force feedback.
 MOZA bases benefit most. Fanatec, Simucube, Asetek, VRS and Conspit bases
 already receive 360 Hz from iRacing, so ffb360 adds little for them.
 
+## Your base's own software
+
+ffb360 does not replace Pit House or your base manufacturer's app. Keep it
+installed for firmware updates and base settings such as rotation, damping
+and filters. Make your changes there, close it, then drive with ffb360. The
+base keeps those settings after the app is closed.
+
 Please report how it works on your base with the
 [wheel report form](../../issues/new?template=wheel-report.yml).
 
