@@ -54,6 +54,7 @@ const ID_SPIN: i32 = 115;
 const ID_SPIN_LBL: i32 = 116;
 const ID_SPIN_CPU: i32 = 117;
 const ID_OPTIMISE: i32 = 118;
+const ID_ADJUST: i32 = 119;
 
 // Messages from worker threads.
 const WM_TEST_DONE: u32 = WM_APP + 10;
@@ -81,6 +82,10 @@ struct Setup {
     config_path: PathBuf,
     devices: Vec<DeviceInfo>,
     ini_issues: Vec<Issue>,
+    /// Strength and limit slider positions while pass-through shows 100%.
+    kept: (i32, i32),
+    /// Test has run for the selected wheel.
+    tested: bool,
 }
 
 thread_local! {
@@ -121,6 +126,8 @@ pub fn open(shared: Arc<Shared>, config_path: PathBuf) {
                     config_path,
                     devices: Vec::new(),
                     ini_issues: Vec::new(),
+                    kept: (100, 100),
+                    tested: false,
                 })
             });
             refresh_wheels();
@@ -158,7 +165,7 @@ fn create() -> Result<HWND, String> {
             left: 0,
             top: 0,
             right: 460,
-            bottom: 520,
+            bottom: 548,
         };
         let _ = AdjustWindowRectEx(&mut rect, style, false, WINDOW_EX_STYLE(0));
         let title = HSTRING::from(format!(
@@ -260,13 +267,21 @@ fn build_controls(h: HWND) {
     );
     label(h, "N·m (from the base's spec sheet)", 0, (188, 79, 260, 20));
 
-    label(h, "Strength", 0, (12, 113, 100, 20));
-    slider(ID_STRENGTH, (114, 108, 260, 30));
-    label(h, "", ID_STRENGTH_LBL, (380, 113, 70, 20));
+    control(
+        h,
+        w!("BUTTON"),
+        "Adjust strength and safety limit (off = exact pass-through)",
+        tab | BS_AUTOCHECKBOX,
+        ID_ADJUST,
+        (120, 108, 330, 20),
+    );
+    label(h, "Strength", 0, (12, 141, 100, 20));
+    slider(ID_STRENGTH, (114, 136, 260, 30));
+    label(h, "", ID_STRENGTH_LBL, (380, 141, 70, 20));
 
-    label(h, "Safety limit", 0, (12, 149, 100, 20));
-    slider(ID_LIMIT, (114, 144, 260, 30));
-    label(h, "", ID_LIMIT_LBL, (380, 149, 70, 20));
+    label(h, "Safety limit", 0, (12, 177, 100, 20));
+    slider(ID_LIMIT, (114, 172, 260, 30));
+    label(h, "", ID_LIMIT_LBL, (380, 177, 70, 20));
 
     control(
         h,
@@ -274,28 +289,28 @@ fn build_controls(h: HWND) {
         "Invert direction",
         tab | BS_AUTOCHECKBOX,
         ID_INVERT,
-        (120, 180, 200, 20),
+        (120, 208, 200, 20),
     );
-    label(h, "", ID_NOTE, (12, 206, 436, 54));
+    label(h, "", ID_NOTE, (12, 234, 436, 54));
 
-    label(h, "iRacing", 0, (12, 268, 100, 20));
-    label(h, "", ID_INI, (120, 268, 250, 44));
-    button("Fix app.ini", ID_FIX, (378, 264, 70, 24));
+    label(h, "iRacing", 0, (12, 296, 100, 20));
+    label(h, "", ID_INI, (120, 296, 250, 44));
+    button("Fix app.ini", ID_FIX, (378, 292, 70, 24));
 
-    button("Test", ID_TEST, (12, 318, 96, 26));
+    button("Test", ID_TEST, (12, 346, 96, 26));
     label(
         h,
         "Sends a gentle pulse: the wheel should turn left, then right.",
         ID_TEST_LBL,
-        (120, 316, 328, 34),
+        (120, 344, 328, 34),
     );
 
-    label(h, "Advanced", 0, (12, 362, 100, 20));
-    label(h, "Timing precision", 0, (12, 389, 100, 20));
-    slider(ID_SPIN, (114, 384, 260, 30));
-    label(h, "", ID_SPIN_LBL, (380, 389, 70, 20));
-    label(h, "", ID_SPIN_CPU, (120, 416, 328, 20));
-    button("Optimise timing", ID_OPTIMISE, (120, 440, 120, 26));
+    label(h, "Advanced", 0, (12, 390, 100, 20));
+    label(h, "Timing precision", 0, (12, 417, 100, 20));
+    slider(ID_SPIN, (114, 412, 260, 30));
+    label(h, "", ID_SPIN_LBL, (380, 417, 70, 20));
+    label(h, "", ID_SPIN_CPU, (120, 444, 328, 20));
+    button("Optimise timing", ID_OPTIMISE, (120, 468, 120, 26));
 
     control(
         h,
@@ -303,9 +318,9 @@ fn build_controls(h: HWND) {
         "Save",
         tab | BS_DEFPUSHBUTTON,
         ID_SAVE,
-        (268, 482, 86, 28),
+        (268, 510, 86, 28),
     );
-    button("Cancel", ID_CANCEL, (362, 482, 86, 28));
+    button("Cancel", ID_CANCEL, (362, 510, 86, 28));
 
     send(h, ID_STRENGTH, TBM_SETRANGE, 1, STRENGTH_MAX as isize);
     send(h, ID_LIMIT, TBM_SETRANGE, 1, 100);
@@ -394,16 +409,12 @@ fn refresh_wheels() {
             );
         }
         send(h, ID_WHEEL, CB_SETCURSEL, 0, 0);
-        for id in [
-            ID_MODEL,
-            ID_PEAK,
-            ID_STRENGTH,
-            ID_LIMIT,
-            ID_INVERT,
-            ID_TEST,
-            ID_SAVE,
-        ] {
+        for id in [ID_MODEL, ID_PEAK, ID_ADJUST, ID_INVERT, ID_TEST, ID_SAVE] {
             enable(h, id, !none);
+        }
+        if none {
+            enable(h, ID_STRENGTH, false);
+            enable(h, ID_LIMIT, false);
         }
         set_slider(h, ID_SPIN, config.spin_us as i32 / SPIN_STEP_US);
     });
@@ -418,7 +429,7 @@ fn selected(s: &Setup) -> Option<DeviceInfo> {
         .and_then(|i| s.devices.get(i).cloned())
 }
 
-/// Show the selected wheel's profile, or a first-drive profile if new.
+/// Show the selected wheel's profile, or a pass-through profile if new.
 fn load_profile() {
     with(|s| {
         let h = s.hwnd;
@@ -441,8 +452,13 @@ fn load_profile() {
         send(h, ID_MODEL, CB_SETCURSEL, model, 0);
         set_text(h, ID_PEAK, &format!("{}", p.max_torque_nm));
         enable(h, ID_PEAK, profiles::preset(&p.model).is_none());
-        set_slider(h, ID_STRENGTH, (p.gain * 100.0).round() as i32);
-        set_slider(h, ID_LIMIT, (p.max_output * 100.0).round() as i32);
+        s.kept = (
+            (p.gain * 100.0).round() as i32,
+            (p.max_output * 100.0).round() as i32,
+        );
+        s.tested = false;
+        send(h, ID_ADJUST, BM_SETCHECK, usize::from(p.adjusting()), 0);
+        show_adjust(s);
         send(h, ID_INVERT, BM_SETCHECK, usize::from(p.invert), 0);
 
         let mut note = Vec::new();
@@ -452,10 +468,7 @@ fn load_profile() {
             ));
         }
         if is_new {
-            note.push(
-                "New wheel: the safety limit starts at 25%. Test, drive a lap, then raise it."
-                    .into(),
-            );
+            note.push("New wheel: press Test to check the direction before you save.".into());
         }
         note.push(
             "In iRacing untick \"Enable force feedback\", and fully exit Pit House (tray icon too) while driving."
@@ -478,6 +491,27 @@ fn load_profile() {
         set_text(h, ID_INI, &ini_text);
         enable(h, ID_FIX, !s.ini_issues.is_empty());
     });
+    update_labels();
+}
+
+fn adjusting(h: HWND) -> bool {
+    send(h, ID_ADJUST, BM_GETCHECK, 0, 0) == 1
+}
+
+/// Pass-through shows 100%/100% greyed out; adjusting restores the
+/// wheel's own strength and limit.
+fn show_adjust(s: &Setup) {
+    let h = s.hwnd;
+    let on = adjusting(h);
+    let (strength, limit) = if on { s.kept } else { (100, 100) };
+    set_slider(h, ID_STRENGTH, strength);
+    set_slider(h, ID_LIMIT, limit);
+    enable(h, ID_STRENGTH, on);
+    enable(h, ID_LIMIT, on);
+}
+
+fn on_adjust() {
+    with(|s| show_adjust(s));
     update_labels();
 }
 
@@ -533,13 +567,27 @@ fn read_profile(s: &Setup, d: &DeviceInfo) -> Result<Profile, String> {
         name: d.name.clone(),
         model: model.into(),
         max_torque_nm: peak,
-        gain: slider_pos(h, ID_STRENGTH) as f32 / 100.0,
-        max_output: slider_pos(h, ID_LIMIT) as f32 / 100.0,
+        adjust: Some(adjusting(h)),
+        gain: s.kept.0 as f32 / 100.0,
+        max_output: s.kept.1 as f32 / 100.0,
         invert: send(h, ID_INVERT, BM_GETCHECK, 0, 0) == 1,
     })
 }
 
 fn on_save() {
+    let untested_new = with(|s| {
+        let (config, _) = s.shared.config();
+        !s.tested && selected(s).is_some_and(|d| config.profile(&d).is_none())
+    });
+    if untested_new == Some(true)
+        && !winutil::ask(
+            hwnd(),
+            "You haven't pressed Test yet. If the direction is wrong the wheel \
+             will push away from centre on track.\n\nSave anyway?",
+        )
+    {
+        return;
+    }
     let result = with(|s| {
         let d = selected(s).ok_or("No wheel selected")?;
         let p = read_profile(s, &d)?;
@@ -550,14 +598,10 @@ fn on_save() {
         s.shared.set_config(config);
         s.shared.needs_setup.store(false, Ordering::SeqCst);
         log::info!(
-            "saved profile for {} [{}]: {}, peak {} N·m, strength {:.0}%, limit {:.0}%, invert {}",
+            "saved profile for {} [{}]: {}",
             d.name,
             profiles::key(&d),
-            p.model,
-            p.max_torque_nm,
-            p.gain * 100.0,
-            p.max_output * 100.0,
-            p.invert
+            p.describe()
         );
         Ok::<HWND, String>(s.hwnd)
     });
@@ -754,6 +798,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 (ID_WHEEL, CBN_SELCHANGE) => load_profile(),
                 (ID_MODEL, CBN_SELCHANGE) => on_model_change(),
                 (ID_FIX, _) => on_fix(),
+                (ID_ADJUST, _) => on_adjust(),
                 (ID_TEST, _) => on_test(),
                 (ID_OPTIMISE, _) => on_optimise(),
                 _ => {}
@@ -761,12 +806,23 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             LRESULT(0)
         }
         WM_HSCROLL => {
+            with(|s| {
+                if adjusting(s.hwnd) {
+                    s.kept = (
+                        slider_pos(s.hwnd, ID_STRENGTH),
+                        slider_pos(s.hwnd, ID_LIMIT),
+                    );
+                }
+            });
             update_labels();
             LRESULT(0)
         }
         WM_TEST_DONE => {
             enable(h, ID_TEST, true);
             if let Some(m) = TEST_RESULT.lock().unwrap().take() {
+                if m.starts_with("Done") {
+                    with(|s| s.tested = true);
+                }
                 set_text(h, ID_TEST_LBL, &m);
             }
             LRESULT(0)

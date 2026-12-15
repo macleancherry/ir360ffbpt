@@ -15,10 +15,11 @@ otherwise drives at 60 Hz.
 - **Unfiltered signal.** The only processing is strength, peak torque scaling,
   optional invert and a safety ceiling. There are no added effects, filters
   or smoothing.
+- **Exact pass-through by default.** The wheel gets the torque iRacing
+  calculates, in real N·m, with nothing added or taken away. If you want it
+  stronger, softer or capped, tick **Adjust strength and safety limit**.
 - **Guided setup.** A setup window opens on first run. Pick your wheel and base
-  model, set strength, press Test to check direction, and save.
-- **Safe first drive.** A new wheel starts with output capped at 25%, and the
-  tray reminds you to raise it once you have confirmed the direction.
+  model, press Test to check direction, and save.
 - **Force drops to zero** when telemetry stops, when you leave the car, when
   iRacing closes and when ffb360 quits or crashes.
 - **Profiles per wheelbase.** Each base keeps its own settings, so swapping
@@ -81,13 +82,16 @@ check_updates = true    # check GitHub for a newer release on start
 name = "MOZA R12"
 model = "MOZA R12"
 max_torque_nm = 12.0    # base's peak torque (maps to 100%)
+adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
-max_output = 0.25       # safety limit, 0.0 to 1.0
+max_output = 1.0        # safety limit, 0.0 to 1.0
 invert = false
 ```
 
-Force sent to the wheel is `torque / peak torque × strength`, clamped to ±1,
-inverted if set, then capped at the safety limit.
+With `adjust = false`, force sent to the wheel is `torque / peak torque`,
+clamped to ±1 and inverted if set. That maps iRacing's N·m one to one onto the
+base. With `adjust = true` it is also multiplied by strength and capped at the
+safety limit.
 
 ## Supported wheels
 

@@ -144,10 +144,7 @@ impl Shared {
         }
         if let Some((_, limit)) = self.active.lock().unwrap().as_ref() {
             if *limit < 1.0 {
-                lines.push(format!(
-                    "Safety limit {:.0}%: raise it after a test drive",
-                    limit * 100.0
-                ));
+                lines.push(format!("Output limited to {:.0}%", limit * 100.0));
             }
         }
         if let Some(tag) = self.update.lock().unwrap().as_ref() {
@@ -196,7 +193,7 @@ mod tests {
         *s.update.lock().unwrap() = Some("v0.3.1".into());
         assert_eq!(
             s.tooltip("0.3.0"),
-            "ffb360 v0.3.0\nStreaming at 360 Hz, CPU 0.4%\nSafety limit 25%: raise it after a test drive\nUpdate available: v0.3.1"
+            "ffb360 v0.3.0\nStreaming at 360 Hz, CPU 0.4%\nOutput limited to 25%\nUpdate available: v0.3.1"
         );
         s.set_error(Some("x".repeat(300)));
         assert_eq!(s.tooltip("0.3.0").chars().count(), 127);
