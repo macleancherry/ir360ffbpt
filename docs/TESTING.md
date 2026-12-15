@@ -3,7 +3,7 @@
 CI covers the logic with unit tests against fakes. The hardware path is
 checked by hand on the sim PC with this script.
 
-> Up to M1: steps 0 and 1 apply.
+> Up to M2: steps 0, 1 and 1b apply.
 
 ## 0. Release smoke test
 
@@ -25,6 +25,21 @@ checked by hand on the sim PC with this script.
 
 The dump has VID/PID, product names and report layouts only: no serial
 numbers or device paths.
+
+## 1b. Telemetry check (from M2)
+
+1. Open a terminal in the unzipped folder and run
+   `ffb360 --dump-torque --capture r12-snapshot.bin`.
+2. Start iRacing and get in the car. Each line shows the tick, `track` or
+   `off`, and the 6 torque samples in N·m. Turn the wheel: the numbers
+   should move smoothly and change sign with direction.
+3. Look for `missed` on any line; note how often it appears.
+4. Also try a replay and spectating; note what it prints (it should say
+   the torque variable is missing, or keep showing `off`).
+5. Close iRacing: it should print that the session ended and wait again.
+   Ctrl+C to quit.
+6. Attach `r12-snapshot.bin` to the GitHub issue for M2 fixtures. Session
+   info (driver names) is zeroed before saving.
 
 ## 2. First drive (from v0.1.0)
 

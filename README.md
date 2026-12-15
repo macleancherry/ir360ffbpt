@@ -5,8 +5,9 @@ A tiny Windows tray app that reads iRacing's 360 Hz steering torque
 MOZA R12. No Pit House while driving, no filters, no effects: just gain,
 max torque scaling, optional invert and a hard clamp.
 
-> **Status: M1.** `ffb360-hid` dumps HID force feedback report layouts.
-> The tray app does nothing useful yet. See the milestones below.
+> **Status: M2.** `ffb360-hid` dumps HID force feedback report layouts and
+> `ffb360 --dump-torque` prints iRacing's 360 Hz torque samples. The wheel
+> isn't driven yet. See the milestones below.
 
 ## Download
 
@@ -47,8 +48,8 @@ then capped at `max_output`.
 | | Milestone | Tag |
 |---|---|---|
 | ✅ | M0: repo, workspace skeleton, CI and release | `v0.0.1` |
-| ✅ | M1: `ffb360-hid` HID enumeration and output report dump | |
-| | M2: `irsdk` memory map reader with fixture tests | |
+| ✅ | M1: `ffb360-hid` HID enumeration and output report dump | `v0.0.1` |
+| ✅ | M2: `irsdk` memory map reader with fixture tests | `v0.0.2` |
 | | M3: `pacer` scheduling logic | |
 | | M4: DirectInput backend + watchdog | |
 | | M5: tray app | `v0.1.0` |
