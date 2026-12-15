@@ -148,7 +148,11 @@ fn run_app(console_mode: bool) -> i32 {
     }
 
     if let Ok(exe) = std::env::current_exe() {
-        startup::follow_move(&exe);
+        if startup::in_temp(&exe, &std::env::temp_dir()) {
+            log::warn!("{}", startup::IN_TEMP);
+        } else {
+            startup::follow_move(&exe);
+        }
     }
 
     // Panic: log it, then (hook installed second, runs first) zero the wheel.
@@ -216,10 +220,16 @@ fn run_app(console_mode: bool) -> i32 {
 fn startup_checks(shared: &shared::Shared) {
     use std::sync::atomic::Ordering;
 
-    let devices = match output::DinputOutput::list() {
+    let zipped =
+        std::env::current_exe().is_ok_and(|exe| startup::in_temp(&exe, &std::env::temp_dir()));
+    if zipped {
+        *shared.setup_issue.lock().unwrap() = Some(startup::IN_TEMP.into());
+    }
+    let mut devices = match output::DinputOutput::list() {
         Ok(d) => d,
         Err(e) => return log::warn!("cannot list wheels: {e}"),
     };
+    profiles::real_first(&mut devices);
     let (config, _) = shared.config();
     if !devices.is_empty() && devices.iter().all(|d| config.profile(d).is_none()) {
         let d = &devices[0];
@@ -232,7 +242,11 @@ fn startup_checks(shared: &shared::Shared) {
     };
     if let Some(issue) = appini::check(&ini, wheel).first() {
         log::warn!("app.ini: {}", issue.summary());
-        *shared.setup_issue.lock().unwrap() = Some(issue.summary());
+        shared
+            .setup_issue
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| issue.summary());
     }
 }
 

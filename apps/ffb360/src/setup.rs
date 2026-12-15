@@ -406,6 +406,7 @@ fn refresh_wheels() {
         let h = s.hwnd;
         let (config, _) = s.shared.config();
         s.devices = DinputOutput::list().unwrap_or_default();
+        profiles::real_first(&mut s.devices);
         send(h, ID_WHEEL, CB_RESETCONTENT, 0, 0);
         for d in &s.devices {
             let done = if config.profile(d).is_some() {
@@ -498,6 +499,9 @@ fn load_profile() {
                  Untick it once the wheel pulls back towards the centre."
                     .into(),
             );
+        }
+        if std::env::current_exe().is_ok_and(|exe| startup::in_temp(&exe, &std::env::temp_dir())) {
+            note.push(format!("{}.", startup::IN_TEMP));
         }
         if crate::pithouse::running() {
             note.push(format!("{}.", crate::pithouse::WARNING));
@@ -630,7 +634,9 @@ fn on_save() {
         config.spin_us = slider_pos(s.hwnd, ID_SPIN) as u64 * SPIN_STEP_US as u64;
         config.save(&s.config_path)?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        if send(s.hwnd, ID_STARTUP, BM_GETCHECK, 0, 0) == 1 {
+        if startup::in_temp(&exe, &std::env::temp_dir()) {
+            // Windows clears this folder: don't start from it at sign-in.
+        } else if send(s.hwnd, ID_STARTUP, BM_GETCHECK, 0, 0) == 1 {
             startup::enable(&exe)?;
         } else {
             startup::disable()?;

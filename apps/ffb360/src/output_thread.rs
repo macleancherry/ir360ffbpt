@@ -202,7 +202,8 @@ fn set_active(shared: &Shared, d: Option<DeviceInfo>, limit: f32) {
 
 /// Open the first attached wheel that has a profile (TR2: keyed by VID:PID).
 fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, String> {
-    let devices = DinputOutput::list().map_err(|e| e.to_string())?;
+    let mut devices = DinputOutput::list().map_err(|e| e.to_string())?;
+    profiles::real_first(&mut devices);
     if devices.is_empty() {
         return Err(output::Error::NoDevice.to_string());
     }
