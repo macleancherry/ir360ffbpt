@@ -30,10 +30,14 @@ wheel...**) and click **Fix app.ini**. It saves a backup next to the file
 
 In iRacing, open **Options → Controls** and untick **Enable force feedback**.
 
-## 3. Close Pit House while driving
+## 3. Fully close Pit House while driving
 
 Set up your base in Pit House first, then close it. Open it again only when
 you want to change base settings. Whatever is set on the base stays.
+
+Closing the window is not enough: Pit House keeps running in the system tray.
+Right-click its tray icon and choose Exit, or end it in Task Manager. The same
+applies to other manufacturers' apps.
 
 ffb360 does not replace Pit House. Keep it installed for firmware updates and
 base settings.

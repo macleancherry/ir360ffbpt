@@ -25,7 +25,8 @@ Five minutes from download to driving. Full details are in
    loadMozaAPI=1`, close iRacing and click **Fix app.ini** (a backup is saved
    first). In iRacing, untick **Options → Controls → Enable force feedback**.
 
-4. **Close Pit House** while driving. Set the base up in Pit House first;
+4. **Fully close Pit House** while driving, including its tray icon
+   (right-click → Exit). Set the base up in Pit House first;
    its settings stay on the base. Keep Pit House installed: you still need it
    for firmware updates and base settings.
 
