@@ -5,7 +5,10 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use output::{DinputOutput, Stream};
+use output::{DeviceInfo, DinputOutput, Stream};
+
+use crate::config::Config;
+use crate::profiles;
 
 use crate::clock;
 use crate::reader::Msg;
@@ -57,6 +60,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                 }
                 Msg::Disconnected => {
                     want_device = false;
+                    set_active(&shared, None, 1.0);
                     if let Some(mut s) = stream.take() {
                         let _ = s.stop(clock::now());
                         log::info!("released wheel");
@@ -70,47 +74,45 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
         if shared.config_gen() != cfg_gen {
             (config, cfg_gen) = shared.config();
             if let Some(s) = stream.as_mut() {
-                s.set_scaling(config.scaling());
                 s.set_stale(config.stale());
+                let active = shared.active.lock().unwrap().as_ref().map(|(d, _)| d.clone());
+                match active.as_ref().and_then(|d| config.profile(d)) {
+                    Some(p) => {
+                        s.set_scaling(p.scaling());
+                        set_active(&shared, active, p.max_output);
+                        log::info!(
+                            "profile applied: strength {:.0}%, peak {} N·m, limit {:.0}%, invert {}",
+                            p.gain * 100.0, p.max_torque_nm, p.max_output * 100.0, p.invert
+                        );
+                    }
+                    None => {
+                        let _ = s.stop(clock::now());
+                        stream = None;
+                        log::info!("wheel profile removed; released wheel");
+                    }
+                }
             }
-            log::info!(
-                "config applied: gain {} max_torque_nm {} invert {} max_output {}",
-                config.gain,
-                config.max_torque_nm,
-                config.invert,
-                config.max_output
-            );
+        }
+
+        // The setup window wants the wheel (for its Test button).
+        let hold_off = shared.hold_off.load(Ordering::SeqCst);
+        if hold_off {
+            if let Some(mut s) = stream.take() {
+                let _ = s.stop(clock::now());
+                log::info!("released wheel for setup");
+            }
         }
 
         // Acquire the wheel while iRacing is running; retry every 2 s.
         let now = clock::now();
-        if want_device && stream.is_none() && now >= next_retry {
-            let mut s = Stream::new(
-                DinputOutput::new(&config.device),
-                config.scaling(),
-                config.stale(),
-            );
-            match s.start() {
-                Ok(()) => {
-                    if let Some((d, matched)) = s.output().chosen() {
-                        let how = if *matched {
-                            ""
-                        } else {
-                            " (no match for config device; using first FFB device)"
-                        };
-                        log::info!(
-                            "wheel acquired: {} [{:04X}:{:04X}]{how}",
-                            d.name,
-                            d.vid,
-                            d.pid
-                        );
-                    }
+        if want_device && !hold_off && stream.is_none() && now >= next_retry {
+            match acquire(&config, &shared) {
+                Ok(s) => {
                     shared.set_error(None);
                     last_open_err.clear();
                     stream = Some(s);
                 }
-                Err(e) => {
-                    let msg = e.to_string();
+                Err(msg) => {
                     if msg != last_open_err {
                         log::warn!("{msg}; retrying every 2 s");
                         last_open_err = msg.clone();
@@ -120,6 +122,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                 }
             }
         }
+        shared.wheel_held.store(stream.is_some(), Ordering::SeqCst);
 
         // Send whatever is due.
         if let Some(s) = stream.as_mut() {
@@ -181,6 +184,35 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
     if let Some(mut s) = stream.take() {
         let _ = s.stop(clock::now());
     }
+    shared.wheel_held.store(false, Ordering::SeqCst);
     shared.streaming.store(false, Ordering::Relaxed);
     log::info!("output stopped, force zeroed");
+}
+
+fn set_active(shared: &Shared, d: Option<DeviceInfo>, limit: f32) {
+    *shared.active.lock().unwrap() = d.map(|d| (d, limit));
+}
+
+/// Open the first attached wheel that has a profile (TR2: keyed by VID:PID).
+fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, String> {
+    let devices = DinputOutput::list().map_err(|e| e.to_string())?;
+    if devices.is_empty() {
+        return Err(output::Error::NoDevice.to_string());
+    }
+    let Some((d, p)) = devices.iter().find_map(|d| config.profile(d).map(|p| (d, p))) else {
+        shared.needs_setup.store(true, Ordering::SeqCst);
+        return Err(format!("{} is not set up", devices[0].name));
+    };
+    shared.needs_setup.store(false, Ordering::SeqCst);
+    let mut s = Stream::new(DinputOutput::new(&profiles::key(d)), p.scaling(), config.stale());
+    s.start().map_err(|e| e.to_string())?;
+    log::info!(
+        "wheel acquired: {} [{}], {}, strength {:.0}%, limit {:.0}%",
+        d.name, profiles::key(d), p.model, p.gain * 100.0, p.max_output * 100.0
+    );
+    if let Some(brand) = profiles::native_360_brand(d) {
+        log::info!("{brand} bases have native 360 Hz in iRacing; ffb360 adds little for them");
+    }
+    set_active(shared, Some(d.clone()), p.max_output);
+    Ok(s)
 }
