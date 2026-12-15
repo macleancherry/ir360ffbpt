@@ -305,9 +305,10 @@ mod tests {
 
     #[test]
     fn shipped_default_file_is_the_rendered_default() {
-        let shipped = include_str!("../ffb360.toml");
+        // Git may check the file out with CRLF line endings on Windows.
+        let shipped = include_str!("../ffb360.toml").replace("\r\n", "\n");
         assert_eq!(shipped, Config::default().render());
-        let (c, warn) = Config::parse(shipped).unwrap();
+        let (c, warn) = Config::parse(&shipped).unwrap();
         assert_eq!(c, Config::default());
         assert!(warn.is_empty());
     }
