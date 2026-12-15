@@ -1,0 +1,58 @@
+name: Wheel report
+description: Report how ffb360 works (or doesn't) on your wheelbase.
+title: "Wheel report: <base>"
+labels: ["wheel report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Right-click the ffb360 tray icon → **Save diagnostics**
+        and attach the zip it puts on your Desktop. Your Windows user name is
+        removed from it.
+  - type: input
+    id: base
+    attributes:
+      label: Wheelbase
+      placeholder: MOZA R12
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Base firmware version
+      description: From Pit House (or your base's software).
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 23H2
+  - type: input
+    id: version
+    attributes:
+      label: ffb360 version
+      description: Shown in the tray tooltip.
+    validations:
+      required: true
+  - type: dropdown
+    id: works
+    attributes:
+      label: Does it work?
+      options:
+        - Yes, feels right
+        - Works, but something is off
+        - No force at all
+        - Other problem
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: Rate and CPU from the tooltip, how it felt compared to native, anything odd.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics zip
+      description: Drag the `ffb360-diagnostics-*.zip` file here.
+    validations:
+      required: true

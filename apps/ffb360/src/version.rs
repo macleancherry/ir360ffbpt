@@ -32,25 +32,27 @@ impl Version {
 
 impl Ord for Version {
     fn cmp(&self, o: &Self) -> Ordering {
-        self.nums.cmp(&o.nums).then_with(|| match (self.pre.is_empty(), o.pre.is_empty()) {
-            (true, true) => Ordering::Equal,
-            (true, false) => Ordering::Greater,
-            (false, true) => Ordering::Less,
-            (false, false) => {
-                for (a, b) in self.pre.iter().zip(&o.pre) {
-                    let c = match (a.parse::<u64>(), b.parse::<u64>()) {
-                        (Ok(x), Ok(y)) => x.cmp(&y),
-                        (Ok(_), Err(_)) => Ordering::Less,
-                        (Err(_), Ok(_)) => Ordering::Greater,
-                        (Err(_), Err(_)) => a.cmp(b),
-                    };
-                    if c != Ordering::Equal {
-                        return c;
+        self.nums
+            .cmp(&o.nums)
+            .then_with(|| match (self.pre.is_empty(), o.pre.is_empty()) {
+                (true, true) => Ordering::Equal,
+                (true, false) => Ordering::Greater,
+                (false, true) => Ordering::Less,
+                (false, false) => {
+                    for (a, b) in self.pre.iter().zip(&o.pre) {
+                        let c = match (a.parse::<u64>(), b.parse::<u64>()) {
+                            (Ok(x), Ok(y)) => x.cmp(&y),
+                            (Ok(_), Err(_)) => Ordering::Less,
+                            (Err(_), Ok(_)) => Ordering::Greater,
+                            (Err(_), Err(_)) => a.cmp(b),
+                        };
+                        if c != Ordering::Equal {
+                            return c;
+                        }
                     }
+                    self.pre.len().cmp(&o.pre.len())
                 }
-                self.pre.len().cmp(&o.pre.len())
-            }
-        })
+            })
     }
 }
 
@@ -111,7 +113,8 @@ mod tests {
 
     #[test]
     fn finds_newer_tag_in_json() {
-        let json = r#"[{"tag_name":"v0.3.0-beta.1","x":1},{"tag_name": "v0.2.0"},{"tag_name":"v0.1.0"}]"#;
+        let json =
+            r#"[{"tag_name":"v0.3.0-beta.1","x":1},{"tag_name": "v0.2.0"},{"tag_name":"v0.1.0"}]"#;
         assert_eq!(tag_names(json), vec!["v0.3.0-beta.1", "v0.2.0", "v0.1.0"]);
         assert_eq!(newer("0.1.0", json), Some("v0.3.0-beta.1".into()));
         assert_eq!(newer("0.3.0-beta.1", json), None);

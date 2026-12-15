@@ -46,7 +46,10 @@ impl Default for Profile {
 impl Profile {
     /// A first-drive profile for a newly seen device.
     pub fn new_for(d: &DeviceInfo) -> Profile {
-        let mut p = Profile { name: d.name.clone(), ..Profile::default() };
+        let mut p = Profile {
+            name: d.name.clone(),
+            ..Profile::default()
+        };
         if let Some(preset) = profiles::guess(d) {
             p.model = preset.model.into();
             p.max_torque_nm = preset.peak_nm;
@@ -66,7 +69,10 @@ impl Profile {
     fn validate(&mut self, key: &str, warn: &mut Vec<String>) {
         let d = Profile::default();
         if !self.gain.is_finite() || self.gain < 0.0 {
-            warn.push(format!("{key}: gain {} invalid, using {}", self.gain, d.gain));
+            warn.push(format!(
+                "{key}: gain {} invalid, using {}",
+                self.gain, d.gain
+            ));
             self.gain = d.gain;
         }
         if !self.max_torque_nm.is_finite() || self.max_torque_nm <= 0.0 {
@@ -77,8 +83,15 @@ impl Profile {
             self.max_torque_nm = d.max_torque_nm;
         }
         if !self.max_output.is_finite() || !(0.0..=1.0).contains(&self.max_output) {
-            let fixed = if self.max_output.is_finite() { self.max_output.clamp(0.0, 1.0) } else { 0.0 };
-            warn.push(format!("{key}: max_output {} out of 0.0..1.0, using {fixed}", self.max_output));
+            let fixed = if self.max_output.is_finite() {
+                self.max_output.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            warn.push(format!(
+                "{key}: max_output {} out of 0.0..1.0, using {fixed}",
+                self.max_output
+            ));
             self.max_output = fixed;
         }
     }
@@ -129,7 +142,10 @@ impl Config {
         }
         if !(10..=1000).contains(&c.stale_ms) {
             let fixed = c.stale_ms.clamp(10, 1000);
-            warn.push(format!("stale_ms {} out of 10..1000, using {fixed}", c.stale_ms));
+            warn.push(format!(
+                "stale_ms {} out of 10..1000, using {fixed}",
+                c.stale_ms
+            ));
             c.stale_ms = fixed;
         }
         if c.spin_us > 2000 {
@@ -137,11 +153,17 @@ impl Config {
             c.spin_us = 2000;
         }
         if c.backend != "dinput" {
-            warn.push(format!("backend \"{}\" not available, using \"dinput\"", c.backend));
+            warn.push(format!(
+                "backend \"{}\" not available, using \"dinput\"",
+                c.backend
+            ));
             c.backend = "dinput".into();
         }
         if level_filter(&c.log_level).is_none() {
-            warn.push(format!("log_level \"{}\" unknown, using \"info\"", c.log_level));
+            warn.push(format!(
+                "log_level \"{}\" unknown, using \"info\"",
+                c.log_level
+            ));
             c.log_level = "info".into();
         }
         let keys: Vec<String> = c.wheels.keys().cloned().collect();
@@ -159,7 +181,8 @@ impl Config {
         if !path.exists() {
             Config::default().save(path)?;
         }
-        let text = std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("reading {}: {e}", path.display()))?;
         Config::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
@@ -169,38 +192,48 @@ impl Config {
 
     /// The whole file, with comments.
     pub fn render(&self) -> String {
-        let mut s = format!(
+        let mut s = String::from(
             "# ffb360 config. The setup window (tray > Set up wheel) writes this file;\n\
-             # hand edits are fine too and apply within a second of saving.\n\
-             backend = {}          # \"dinput\" (\"hid\" is not available yet)\n\
-             stale_ms = {}            # zero force after this long without telemetry\n\
-             log_level = {}       # error, warn, info, debug\n\
-             spin_us = {}            # advanced: busy-wait before each sample, 0 to save CPU\n\
-             check_updates = {}    # check GitHub for a newer release on start\n",
-            quote(&self.backend),
-            self.stale_ms,
-            quote(&self.log_level),
-            self.spin_us,
-            self.check_updates
+             # hand edits are fine too and apply within a second of saving.\n",
+        );
+        s += &line(
+            format!("backend = {}", quote(&self.backend)),
+            "\"dinput\" (\"hid\" is not available yet)",
+        );
+        s += &line(
+            format!("stale_ms = {}", self.stale_ms),
+            "zero force after this long without telemetry",
+        );
+        s += &line(
+            format!("log_level = {}", quote(&self.log_level)),
+            "error, warn, info, debug",
+        );
+        s += &line(
+            format!("spin_us = {}", self.spin_us),
+            "timing precision, 0 to 300: lower saves CPU",
+        );
+        s += &line(
+            format!("check_updates = {}", self.check_updates),
+            "check GitHub for a newer release on start",
         );
         s += "\n# One profile per wheelbase, keyed by USB VID:PID.\n";
         for (k, p) in &self.wheels {
-            s += &format!(
-                "\n[wheels.{}]\n\
-                 name = {}\n\
-                 model = {}\n\
-                 max_torque_nm = {:?}    # base's peak torque (maps to 100%)\n\
-                 gain = {:?}             # strength: 1.0 = 100%, higher = stronger\n\
-                 max_output = {:?}       # safety limit, 0.0 to 1.0\n\
-                 invert = {}\n",
-                quote(k),
-                quote(&p.name),
-                quote(&p.model),
-                p.max_torque_nm,
-                p.gain,
-                p.max_output,
-                p.invert
+            s += &format!("\n[wheels.{}]\n", quote(k));
+            s += &format!("name = {}\n", quote(&p.name));
+            s += &format!("model = {}\n", quote(&p.model));
+            s += &line(
+                format!("max_torque_nm = {:?}", p.max_torque_nm),
+                "base's peak torque (maps to 100%)",
             );
+            s += &line(
+                format!("gain = {:?}", p.gain),
+                "strength: 1.0 = 100%, higher = stronger",
+            );
+            s += &line(
+                format!("max_output = {:?}", p.max_output),
+                "safety limit, 0.0 to 1.0",
+            );
+            s += &format!("invert = {}\n", p.invert);
         }
         s
     }
@@ -223,6 +256,11 @@ impl Config {
 }
 
 /// A TOML basic string.
+/// `key = value` with its comment lined up.
+fn line(kv: String, comment: &str) -> String {
+    format!("{kv:<24}# {comment}\n")
+}
+
 fn quote(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
@@ -252,7 +290,17 @@ mod tests {
     use super::*;
 
     fn r12() -> DeviceInfo {
-        DeviceInfo { name: "MOZA R12 Base".into(), vid: 0x346E, pid: 6 }
+        DeviceInfo {
+            name: "MOZA R12 Base".into(),
+            vid: 0x346E,
+            pid: 6,
+        }
+    }
+
+    #[test]
+    #[ignore = "run by hand to regenerate ffb360.toml"]
+    fn write_shipped_default() {
+        std::fs::write("ffb360.toml", Config::default().render()).unwrap();
     }
 
     #[test]
@@ -282,7 +330,11 @@ mod tests {
         let p = Profile::new_for(&r12());
         assert_eq!((p.model.as_str(), p.max_torque_nm), ("MOZA R12", 12.0));
         assert_eq!(p.max_output, FIRST_DRIVE_LIMIT);
-        let other = Profile::new_for(&DeviceInfo { name: "Mystery DD".into(), vid: 1, pid: 2 });
+        let other = Profile::new_for(&DeviceInfo {
+            name: "Mystery DD".into(),
+            vid: 1,
+            pid: 2,
+        });
         assert_eq!((other.model.as_str(), other.max_torque_nm), ("Other", 10.0));
     }
 
@@ -292,7 +344,14 @@ mod tests {
         let (c, _) = Config::parse(text).unwrap();
         let p = c.profile(&r12()).unwrap();
         assert_eq!((p.gain, p.max_output, p.invert), (0.9, 1.0, false));
-        assert!(c.profile(&DeviceInfo { name: "x".into(), vid: 1, pid: 1 }).is_none());
+        assert!(
+            c.profile(&DeviceInfo {
+                name: "x".into(),
+                vid: 1,
+                pid: 1
+            })
+            .is_none()
+        );
     }
 
     #[test]
@@ -303,13 +362,17 @@ mod tests {
         let p = &c.wheels["346E:0006"];
         assert_eq!((p.gain, p.max_torque_nm, p.max_output), (1.0, 10.0, 1.0));
         assert_eq!((c.stale_ms, c.spin_us), (10, 2000));
-        assert_eq!((c.backend.as_str(), c.log_level.as_str()), ("dinput", "info"));
+        assert_eq!(
+            (c.backend.as_str(), c.log_level.as_str()),
+            ("dinput", "info")
+        );
         assert_eq!(warn.len(), 7);
     }
 
     #[test]
     fn v01_top_level_settings_warn() {
-        let (c, warn) = Config::parse("gain = 1.0\ndevice = \"MOZA R12\"\nmax_output = 0.2").unwrap();
+        let (c, warn) =
+            Config::parse("gain = 1.0\ndevice = \"MOZA R12\"\nmax_output = 0.2").unwrap();
         assert!(c.wheels.is_empty());
         assert_eq!(warn.len(), 1);
         assert!(warn[0].contains("v0.1"));

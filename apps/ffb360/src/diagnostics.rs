@@ -31,7 +31,12 @@ pub fn redact(text: &str, user: &str, profile_dir: &str) -> String {
 pub fn bundle(files: &[(&str, String)], user: &str, profile_dir: &str) -> Vec<u8> {
     let redacted: Vec<(String, Vec<u8>)> = files
         .iter()
-        .map(|(n, t)| (format!("ffb360-diagnostics/{n}"), redact(t, user, profile_dir).into_bytes()))
+        .map(|(n, t)| {
+            (
+                format!("ffb360-diagnostics/{n}"),
+                redact(t, user, profile_dir).into_bytes(),
+            )
+        })
         .collect();
     zip::build(&redacted)
 }
@@ -44,7 +49,10 @@ mod tests {
     fn removes_user_and_profile_path() {
         let t = "writing C:\\Users\\Mac\\Desktop\\x.zip for mac; MACHINE ok";
         let r = redact(t, "Mac", "C:\\Users\\Mac");
-        assert_eq!(r, "writing %USERPROFILE%\\Desktop\\x.zip for <user>; <user>HINE ok");
+        assert_eq!(
+            r,
+            "writing %USERPROFILE%\\Desktop\\x.zip for <user>; <user>HINE ok"
+        );
         assert_eq!(redact("abc", "", ""), "abc");
     }
 

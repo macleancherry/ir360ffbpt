@@ -78,7 +78,7 @@ jobs:
           $stage = "dist/$name"
           New-Item -ItemType Directory -Force $stage, "$stage/docs" | Out-Null
           Copy-Item target/release/ffb360.exe, target/release/ffb360-hid.exe, README.md, LICENSE $stage
-          Copy-Item docs/SETUP.md "$stage/docs/"
+          Copy-Item docs/QUICKSTART.md, docs/SETUP.md, docs/HARDWARE.md "$stage/docs/"
           Copy-Item apps/ffb360/ffb360.toml $stage
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
           Push-Location dist

@@ -72,7 +72,10 @@ mod tests {
 
     #[test]
     fn layout() {
-        let z = build(&[("a.txt".into(), b"hello".to_vec()), ("b.txt".into(), Vec::new())]);
+        let z = build(&[
+            ("a.txt".into(), b"hello".to_vec()),
+            ("b.txt".into(), Vec::new()),
+        ]);
         assert_eq!(&z[..4], b"PK\x03\x04");
         assert_eq!(&z[30..35], b"a.txt");
         assert_eq!(&z[35..40], b"hello");
@@ -87,7 +90,10 @@ mod tests {
     #[test]
     #[ignore]
     fn write_sample() {
-        let z = build(&[("x/a.txt".into(), b"hello\n".to_vec()), ("b.txt".into(), b"world".to_vec())]);
+        let z = build(&[
+            ("x/a.txt".into(), b"hello\n".to_vec()),
+            ("b.txt".into(), b"world".to_vec()),
+        ]);
         std::fs::write(std::env::temp_dir().join("ffb360-sample.zip"), z).unwrap();
     }
 }

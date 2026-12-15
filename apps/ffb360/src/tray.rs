@@ -1,8 +1,10 @@
-//! Tray icon: status tooltip and icon, a Quit menu, and config hot reload.
+//! Tray icon: status tooltip and icon, the menu (Set up wheel, Save
+//! diagnostics, update link, Quit), and config hot reload.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -14,18 +16,22 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
     GetCursorPos, GetMessageW, HICON, HWND_MESSAGE, IDI_APPLICATION, IDI_ERROR, IDI_INFORMATION,
-    IDI_SHIELD, LoadIconW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PostQuitMessage,
-    RegisterClassW, SetForegroundWindow, SetTimer, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_COMMAND, WM_CONTEXTMENU,
-    WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+    IDI_SHIELD, IsDialogMessageW, LoadIconW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG,
+    PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer, TPM_BOTTOMALIGN,
+    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
+    WM_COMMAND, WM_CONTEXTMENU, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::config::Config;
 use crate::shared::{Shared, Status};
+use crate::{diag_win, setup, update, winutil};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const ID_QUIT: usize = 1;
+const ID_SETUP: usize = 2;
+const ID_DIAG: usize = 3;
+const ID_UPDATE: usize = 4;
 const TIMER_ID: usize = 1;
 const TIMER_MS: u32 = 500;
 
@@ -35,6 +41,8 @@ struct Tray {
     config_mtime: Option<SystemTime>,
     tip: String,
     icon_status: String,
+    /// The setup window opened by itself once for an unknown wheel.
+    auto_opened: bool,
 }
 
 thread_local! {
@@ -82,6 +90,7 @@ pub fn run(shared: Arc<Shared>, config_path: PathBuf) -> Result<(), String> {
             config_mtime,
             tip: String::new(),
             icon_status: String::new(),
+            auto_opened: false,
         })
     });
     notify(hwnd, NIM_ADD, "ffb360", &Status::WaitingForIracing);
@@ -92,8 +101,18 @@ pub fn run(shared: Arc<Shared>, config_path: PathBuf) -> Result<(), String> {
     let mut msg = MSG::default();
     // SAFETY: standard message loop on the thread that owns the window.
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+        // Tab and Enter navigation in the setup window.
+        if let Some(dlg) = setup::hwnd() {
+            // SAFETY: msg was filled by GetMessageW; dlg is our live window.
+            if unsafe { IsDialogMessageW(dlg, &msg) }.as_bool() {
+                continue;
+            }
+        }
         // SAFETY: msg was filled by GetMessageW.
-        unsafe { DispatchMessageW(&msg) };
+        unsafe {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
     }
     remove_icon(hwnd);
     Ok(())
@@ -112,10 +131,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             LRESULT(0)
         }
-        WM_COMMAND if (wp.0 & 0xFFFF) == ID_QUIT => {
-            with_tray(|t| t.shared.request_quit());
-            // SAFETY: called on the message loop thread.
-            unsafe { PostQuitMessage(0) };
+        WM_COMMAND => {
+            match wp.0 & 0xFFFF {
+                ID_QUIT => {
+                    with_tray(|t| t.shared.request_quit());
+                    // SAFETY: called on the message loop thread.
+                    unsafe { PostQuitMessage(0) };
+                }
+                ID_SETUP => open_setup(),
+                ID_DIAG => save_diagnostics(),
+                ID_UPDATE => {
+                    if let Some(Some(tag)) = with_tray(|t| t.shared.update.lock().unwrap().clone())
+                    {
+                        winutil::open(&update::release_url(&tag));
+                    }
+                }
+                _ => {}
+            }
             LRESULT(0)
         }
         // SAFETY: default handling for everything else.
@@ -134,7 +166,42 @@ fn on_timer(hwnd: HWND) {
         return;
     }
     reload_config_if_changed();
+    // TR1: open setup by itself, once, when a wheel has no profile.
+    let auto = with_tray(|t| {
+        let want = t.shared.needs_setup.load(Ordering::Relaxed) && !t.auto_opened;
+        t.auto_opened |= want;
+        want
+    });
+    if auto == Some(true) && !setup::is_open() {
+        open_setup();
+    }
     refresh(hwnd);
+}
+
+fn open_setup() {
+    if let Some((shared, path)) = with_tray(|t| (t.shared.clone(), t.config_path.clone())) {
+        setup::open(shared, path);
+    }
+}
+
+fn save_diagnostics() {
+    let Some((shared, path)) = with_tray(|t| (t.shared.clone(), t.config_path.clone())) else {
+        return;
+    };
+    let dir = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    match diag_win::save(&shared, &dir) {
+        Ok(zip) => {
+            log::info!("diagnostics saved to {}", zip.display());
+            winutil::info(
+                None,
+                &format!(
+                    "Diagnostics saved to\n{}\n\nYour Windows user name is removed. Attach the file to a GitHub issue or send it to whoever is helping you.",
+                    zip.display()
+                ),
+            );
+        }
+        Err(e) => winutil::info(None, &format!("Could not save diagnostics: {e}")),
+    }
 }
 
 fn refresh(hwnd: HWND) {
@@ -204,11 +271,20 @@ fn show_menu(hwnd: HWND) {
         .unwrap_or_default()
         .to_string();
     let label = HSTRING::from(label);
+    let update = with_tray(|t| t.shared.update.lock().unwrap().clone())
+        .flatten()
+        .map(|tag| HSTRING::from(format!("Update available: {tag}")));
     // SAFETY: the menu is created, shown and destroyed here; strings outlive
     // the calls; hwnd is our window.
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, &label);
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let _ = AppendMenuW(menu, MF_STRING, ID_SETUP, w!("Set up wheel..."));
+        let _ = AppendMenuW(menu, MF_STRING, ID_DIAG, w!("Save diagnostics"));
+        if let Some(u) = &update {
+            let _ = AppendMenuW(menu, MF_STRING, ID_UPDATE, u);
+        }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quit"));
         let mut pt = POINT::default();
@@ -247,10 +323,6 @@ fn reload_config_if_changed() {
             Ok((c, warnings)) => {
                 for w in warnings {
                     log::warn!("config: {w}");
-                }
-                let (old, _) = t.shared.config();
-                if c.device != old.device {
-                    log::info!("device change applies after the wheel is next acquired");
                 }
                 log::set_max_level(c.level());
                 t.shared.set_config(c);

@@ -35,7 +35,9 @@ fn system_summary(shared: &Shared) -> String {
         "ffb360 {}\n{}\nStatus: {}\n\n",
         env!("CARGO_PKG_VERSION"),
         winutil::windows_version(),
-        shared.tooltip(env!("CARGO_PKG_VERSION")).replace('\n', " | ")
+        shared
+            .tooltip(env!("CARGO_PKG_VERSION"))
+            .replace('\n', " | ")
     );
     s += "Force feedback devices:\n";
     match DinputOutput::list() {
@@ -51,7 +53,11 @@ fn system_summary(shared: &Shared) -> String {
     match winutil::app_ini().and_then(|p| std::fs::read_to_string(p).ok()) {
         Some(ini) => {
             for r in appini::RULES {
-                s += &format!("  {} = {}\n", r.key, appini::get(&ini, r.key).unwrap_or("(not set)"));
+                s += &format!(
+                    "  {} = {}\n",
+                    r.key,
+                    appini::get(&ini, r.key).unwrap_or("(not set)")
+                );
             }
         }
         None => s += "  (not found)\n",

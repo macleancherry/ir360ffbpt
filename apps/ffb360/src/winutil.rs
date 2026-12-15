@@ -9,7 +9,7 @@ use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MESSAGEBOX_STYLE, MessageBoxW, IDYES,
+    IDYES, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MESSAGEBOX_STYLE, MessageBoxW,
     SW_SHOWNORMAL,
 };
 use windows::core::{GUID, HSTRING, PCWSTR, w};
@@ -38,7 +38,14 @@ pub fn app_ini() -> Option<PathBuf> {
 pub fn open(target: &str) {
     // SAFETY: strings outlive the call; no parent window needed.
     unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(target), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(target),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -62,7 +69,15 @@ fn reg_string(value: &str) -> Option<String> {
     let mut len = size_of_val(&buf) as u32;
     // SAFETY: buf and len describe a valid buffer for the call.
     let r = unsafe {
-        RegGetValueW(HKEY_LOCAL_MACHINE, key, &name, RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut len))
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key,
+            &name,
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut len),
+        )
     };
     if r != ERROR_SUCCESS {
         return None;

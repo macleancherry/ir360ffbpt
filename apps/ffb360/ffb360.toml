@@ -1,10 +1,9 @@
-# ffb360 config. Edit and save: changes apply within a second.
-gain = 1.0              # strength: higher = stronger (1.0 = 100%)
-max_torque_nm = 12.0    # base's peak torque; set once, not a strength control
-invert = false          # flip sign if the wheel pulls the wrong way
-max_output = 1.0        # hard ceiling, 0.0 to 1.0
-device = "MOZA R12"     # product name match, or "vid:pid" (restart to apply)
-backend = "dinput"      # "dinput" ("hid" arrives in v0.2)
+# ffb360 config. The setup window (tray > Set up wheel) writes this file;
+# hand edits are fine too and apply within a second of saving.
+backend = "dinput"      # "dinput" ("hid" is not available yet)
 stale_ms = 50           # zero force after this long without telemetry
 log_level = "info"      # error, warn, info, debug
-spin_us = 300           # advanced: busy-wait before each sample, 0 to save CPU
+spin_us = 300           # timing precision, 0 to 300: lower saves CPU
+check_updates = true    # check GitHub for a newer release on start
+
+# One profile per wheelbase, keyed by USB VID:PID.

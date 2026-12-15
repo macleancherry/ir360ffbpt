@@ -75,14 +75,22 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
             (config, cfg_gen) = shared.config();
             if let Some(s) = stream.as_mut() {
                 s.set_stale(config.stale());
-                let active = shared.active.lock().unwrap().as_ref().map(|(d, _)| d.clone());
+                let active = shared
+                    .active
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map(|(d, _)| d.clone());
                 match active.as_ref().and_then(|d| config.profile(d)) {
                     Some(p) => {
                         s.set_scaling(p.scaling());
                         set_active(&shared, active, p.max_output);
                         log::info!(
                             "profile applied: strength {:.0}%, peak {} N·m, limit {:.0}%, invert {}",
-                            p.gain * 100.0, p.max_torque_nm, p.max_output * 100.0, p.invert
+                            p.gain * 100.0,
+                            p.max_torque_nm,
+                            p.max_output * 100.0,
+                            p.invert
                         );
                     }
                     None => {
@@ -149,16 +157,19 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
             let cpu =
                 (cpu_now - cpu_mark.1).as_secs_f64() / (now - cpu_mark.0).as_secs_f64() * 100.0;
             cpu_mark = (now, cpu_now);
+            let task_manager = cpu / crate::timing::cores() as f64;
             shared.set_rate(s.rate_hz);
+            shared.set_cpu(task_manager);
             if s.sent > 0 {
                 log::info!(
-                    "stats: {:.1} Hz, late p50 {:.3} ms p99 {:.3} ms max {:.3} ms, missed ticks {}, CPU {:.2}%",
+                    "stats: {:.1} Hz, late p50 {:.3} ms p99 {:.3} ms max {:.3} ms, missed ticks {}, CPU {:.2}% of one core ({:.2}% in Task Manager)",
                     s.rate_hz,
                     s.p50_ms,
                     s.p99_ms,
                     s.max_ms,
                     shared.missed_ticks.load(Ordering::Relaxed),
-                    cpu
+                    cpu,
+                    task_manager
                 );
             }
         }
@@ -199,16 +210,27 @@ fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, Str
     if devices.is_empty() {
         return Err(output::Error::NoDevice.to_string());
     }
-    let Some((d, p)) = devices.iter().find_map(|d| config.profile(d).map(|p| (d, p))) else {
+    let Some((d, p)) = devices
+        .iter()
+        .find_map(|d| config.profile(d).map(|p| (d, p)))
+    else {
         shared.needs_setup.store(true, Ordering::SeqCst);
         return Err(format!("{} is not set up", devices[0].name));
     };
     shared.needs_setup.store(false, Ordering::SeqCst);
-    let mut s = Stream::new(DinputOutput::new(&profiles::key(d)), p.scaling(), config.stale());
+    let mut s = Stream::new(
+        DinputOutput::new(&profiles::key(d)),
+        p.scaling(),
+        config.stale(),
+    );
     s.start().map_err(|e| e.to_string())?;
     log::info!(
         "wheel acquired: {} [{}], {}, strength {:.0}%, limit {:.0}%",
-        d.name, profiles::key(d), p.model, p.gain * 100.0, p.max_output * 100.0
+        d.name,
+        profiles::key(d),
+        p.model,
+        p.gain * 100.0,
+        p.max_output * 100.0
     );
     if let Some(brand) = profiles::native_360_brand(d) {
         log::info!("{brand} bases have native 360 Hz in iRacing; ffb360 adds little for them");

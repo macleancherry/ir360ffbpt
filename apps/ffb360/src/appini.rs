@@ -9,7 +9,7 @@ use output::DeviceInfo;
 use crate::profiles;
 
 /// A setting that must have a given value when ffb360 drives this brand.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 pub struct Rule {
     pub key: &'static str,
     pub want: &'static str,
@@ -65,7 +65,12 @@ pub fn check(ini: &str, wheel: &DeviceInfo) -> Vec<Issue> {
         .filter(|r| (r.applies)(wheel))
         .filter_map(|r| {
             let found = get(ini, r.key)?;
-            (found != r.want).then(|| Issue { key: r.key, found: found.into(), want: r.want, why: r.why })
+            (found != r.want).then(|| Issue {
+                key: r.key,
+                found: found.into(),
+                want: r.want,
+                why: r.why,
+            })
         })
         .collect()
 }
@@ -80,8 +85,17 @@ pub fn fix(ini: &str, issues: &[Issue]) -> String {
         match split(body).and_then(|(k, _)| issues.iter().find(|i| k.eq_ignore_ascii_case(i.key))) {
             Some(i) => {
                 let eq = body.find('=').unwrap();
-                let comment = body[eq + 1..].find(';').map(|c| &body[eq + 1 + c..]).unwrap_or("");
-                out += &format!("{}{}{}{}", &body[..=eq], i.want, if comment.is_empty() { "" } else { " " }, comment);
+                let comment = body[eq + 1..]
+                    .find(';')
+                    .map(|c| &body[eq + 1 + c..])
+                    .unwrap_or("");
+                out += &format!(
+                    "{}{}{}{}",
+                    &body[..=eq],
+                    i.want,
+                    if comment.is_empty() { "" } else { " " },
+                    comment
+                );
                 out += ending;
             }
             None => out += line,
@@ -107,7 +121,11 @@ mod tests {
     const INI: &str = "[Graphics]\r\nfoo=1\r\n[Misc]\r\n; loadMozaAPI=0 old\r\nloadMozaAPI=1 ; use MOZA SDK\r\nbar=2\r\n";
 
     fn moza() -> DeviceInfo {
-        DeviceInfo { name: "MOZA R12".into(), vid: 0x346E, pid: 6 }
+        DeviceInfo {
+            name: "MOZA R12".into(),
+            vid: 0x346E,
+            pid: 6,
+        }
     }
 
     #[test]
@@ -123,7 +141,11 @@ mod tests {
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].found, "1");
         assert!(issues[0].summary().contains("loadMozaAPI=1"));
-        let logitech = DeviceInfo { name: "G29".into(), vid: 0x046D, pid: 1 };
+        let logitech = DeviceInfo {
+            name: "G29".into(),
+            vid: 0x046D,
+            pid: 1,
+        };
         assert!(check(INI, &logitech).is_empty());
         assert!(check("loadMozaAPI=0\n", &moza()).is_empty());
         assert!(check("x=1\n", &moza()).is_empty());
@@ -147,7 +169,10 @@ mod tests {
         std::fs::write(&path, INI).unwrap();
         let backup = apply_fix(&path, &check(INI, &moza()), "20261215-0900").unwrap();
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), INI);
-        assert_eq!(get(&std::fs::read_to_string(&path).unwrap(), "loadMozaAPI"), Some("0"));
+        assert_eq!(
+            get(&std::fs::read_to_string(&path).unwrap(), "loadMozaAPI"),
+            Some("0")
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

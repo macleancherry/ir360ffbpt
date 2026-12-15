@@ -5,9 +5,9 @@ A tiny Windows tray app that reads iRacing's 360 Hz steering torque
 MOZA R12. No Pit House while driving, no filters, no effects: just gain,
 max torque scaling, optional invert and a hard clamp.
 
-> **Status: v0.1.0 beta.** The tray app streams iRacing's 360 Hz torque to
-> the wheel over DirectInput. Not yet verified on an R12: follow
-> [docs/TESTING.md](docs/TESTING.md) and start with `max_output = 0.2`.
+> **Status: v0.3.0 beta.** Setup window, per-wheel profiles, app.ini
+> check, diagnostics and update check. Not yet verified on an R12: follow
+> [docs/TESTING.md](docs/TESTING.md).
 
 ## Download
 
@@ -19,33 +19,37 @@ first run. Click **More info → Run anyway**.
 
 ## Setup
 
-Before driving with ffb360 (full steps in [docs/SETUP.md](docs/SETUP.md)):
+See [docs/QUICKSTART.md](docs/QUICKSTART.md). In short:
 
-1. Set `loadMozaAPI=0` in `Documents\iRacing\app.ini`.
-2. Untick **Enable force feedback** in iRacing.
-3. Close Pit House while driving (open it only to change base settings).
+1. Run `ffb360.exe`; the setup window opens. Pick the wheel and base model,
+   click **Test**, then **Save**.
+2. Click **Fix app.ini** if it says `loadMozaAPI=1` (iRacing closed).
+3. Untick **Enable force feedback** in iRacing.
+4. Close Pit House while driving.
+
+Full details, including every setting, in [docs/SETUP.md](docs/SETUP.md).
+Tested bases are listed in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Config
 
-`ffb360.toml` sits next to the exe and is written with defaults on first run.
-Save it while ffb360 runs and the change applies within a second (the
-`device` change applies the next time the wheel is acquired):
+`ffb360.toml` sits next to the exe. The setup window writes it; hand edits
+apply within a second of saving. One profile per wheelbase:
 
 ```toml
-# ffb360 config. Edit and save: changes apply within a second.
-gain = 1.0              # strength: higher = stronger (1.0 = 100%)
-max_torque_nm = 12.0    # base's peak torque; set once, not a strength control
-invert = false          # flip sign if the wheel pulls the wrong way
-max_output = 1.0        # hard ceiling, 0.0 to 1.0
-device = "MOZA R12"     # product name match, or "vid:pid" (restart to apply)
-backend = "dinput"      # "dinput" ("hid" arrives in v0.2)
-stale_ms = 50           # zero force after this long without telemetry
-log_level = "info"      # error, warn, info, debug
-spin_us = 300           # advanced: busy-wait before each sample, 0 to save CPU
+spin_us = 300           # timing precision, 0 to 300: lower saves CPU
+check_updates = true    # check GitHub for a newer release on start
+
+[wheels."346E:0006"]
+name = "MOZA R12"
+model = "MOZA R12"
+max_torque_nm = 12.0    # base's peak torque (maps to 100%)
+gain = 1.0              # strength: 1.0 = 100%, higher = stronger
+max_output = 0.25       # safety limit, 0.0 to 1.0
+invert = false
 ```
 
 Force sent to the wheel: `clamp(torque_nm / max_torque_nm * gain, -1, 1)`,
-then capped at `max_output`.
+inverted if set, then capped at `max_output`.
 
 ## Milestones
 
@@ -58,19 +62,24 @@ then capped at `max_output`.
 | ✅ | M4: DirectInput backend + watchdog | |
 | ✅ | M5: tray app | `v0.1.0-beta.1` |
 | | M6 (conditional): raw HID backend | `v0.2.0` |
-| | M7: team release | `v0.3.0` |
+| ✅ | M7: team release (setup window, profiles, diagnostics) | `v0.3.0-beta.1` |
 
 ## Using it
 
-ffb360 starts in the tray and waits for iRacing. The tray icon's tooltip
-shows the state (Waiting for iRacing, Connected, Streaming at 360 Hz, Error)
-and the last error; right-click for Quit. It takes the wheel only while an
-iRacing session is running and releases it when iRacing closes.
+ffb360 starts in the tray and waits for iRacing. The tooltip shows the
+state (Waiting for iRacing, Connected, Streaming at 360 Hz with CPU, Error),
+the safety limit while it is below 100%, and any setup problem. Right-click
+for **Set up wheel...**, **Save diagnostics**, **Update available** (when
+there is one) and **Quit**. It takes the wheel only while an iRacing session
+is running and releases it when iRacing closes.
 
 `ffb360.log` next to the exe has a stats line every 10 s while streaming:
 output rate, how late samples went out (p50/p99/max), missed telemetry
 ticks and CPU. Run `ffb360 --console` for a console window with stats every
 second.
+
+**Save diagnostics** zips the log, config, system and wheel details (and an
+`ffb360-hid` dump) to the Desktop, with your Windows user name removed.
 
 ## Building
 

@@ -3,8 +3,8 @@
 CI covers the logic with unit tests against fakes. The hardware path is
 checked by hand on the sim PC with this script.
 
-> From v0.1.0-beta.1 every step applies. Steps 2 to 5 decide whether v0.2
-> (raw HID) is needed.
+> From v0.3.0-beta.1 every step applies. Steps 2 to 5 decide whether v0.2
+> (raw HID) is needed; step 6 checks the setup window and tray tools.
 
 ## 0. Release smoke test
 
@@ -42,21 +42,25 @@ numbers or device paths.
 6. Attach `r12-snapshot.bin` to the GitHub issue for M2 fixtures. Session
    info (driver names) is zeroed before saving.
 
-## 2. First drive (from v0.1.0)
+## 2. First drive (from v0.3.0)
 
-1. Follow [SETUP.md](SETUP.md) (app.ini, iRacing FFB off, Pit House closed).
-2. Set `max_output = 0.2` in `ffb360.toml`.
-3. Run `ffb360 --console` so you can watch the log and stats.
-4. Start iRacing and go on track. The console should show `wheel acquired`
+1. Delete any old `ffb360.toml`, run `ffb360.exe`. The setup window should
+   open by itself with the R12 selected and **MOZA R12** / 12 N·m filled in,
+   Safety limit 25%.
+2. Click **Test**. The wheel should turn left, then right, gently. If it went
+   right first, tick **Invert direction**, test again, and note it on the
+   issue (it means iRacing's torque sign is the other way round from what
+   ffb360 assumes).
+3. Follow [SETUP.md](SETUP.md): **Fix app.ini** (iRacing closed), iRacing
+   FFB off, Pit House closed. **Save**.
+4. Quit and run `ffb360 --console` so you can watch the log and stats.
+5. Start iRacing and go on track. The console should show `wheel acquired`
    with the R12's name, then a stats line each second.
-5. Confirm the wheel loads up in the right direction. Flip `invert` and
-   save if not; it applies within a second.
-6. If you see `no match for config device`, check the name it picked and
-   set `device` to it (or to the VID:PID from `ffb360-hid`).
+6. Confirm the wheel loads up in the right direction.
 
 ## 3. Full strength
 
-Raise `max_output` to 1.0 and drive 10 laps. Compare feel with native
+Open setup, raise **Safety limit** to 100%, Save, and drive 10 laps. Compare feel with native
 (`loadMozaAPI=1`) and MAIRA.
 
 ## 4. Zero-force checks
@@ -71,16 +75,33 @@ Each of these must drop force to zero:
 ## 5. Record results
 
 Read the stats lines in `ffb360.log` (rate, late p50/p99/max, missed ticks,
-CPU) and record the numbers against these targets. If CPU is over 1%, try
-`spin_us = 0` and record jitter and CPU again.
+CPU) and record the numbers against these targets. Then click **Optimise
+timing** in setup, Save, and record jitter and CPU again with the spin it
+picked. If Pit House is normally running, note its CPU in Task Manager too
+for comparison.
 
 | Measure | Target | Result |
 |---|---|---|
 | Sustained output rate while on track | 360 Hz ±1% | |
 | Inter-sample jitter, p99 | under 0.5 ms | |
 | Missed telemetry ticks over 10 laps | 0 | |
-| Average CPU (one core = 100%) | under 1% | |
+| Average CPU (one core = 100%) | under 1% (spin 0); ~11% at 300 µs | |
+| CPU in Task Manager (tray tooltip) | | |
 | Force to zero after data loss or quit | within 50 ms | |
 | `ffb360.exe` size | under 1.5 MB | |
 | Memory | under 15 MB working set | |
 | Install | unzip and run, no admin, no runtimes | |
+
+## 6. Setup window and tray tools (from v0.3.0)
+
+- With iRacing running, **Fix app.ini** refuses and asks you to close it.
+  With iRacing closed it saves `app.ini.ffb360-backup-<date>` first.
+- **Optimise timing** takes about 5 seconds and shows the spin it picked
+  and the CPU it expects; the Timing precision slider moves to it.
+- **Cancel** leaves `ffb360.toml` unchanged; **Save** applies straight away
+  (hover the tray: the safety limit line changes).
+- Tray → **Save diagnostics** puts `ffb360-diagnostics-<date>.zip` on the
+  Desktop. Open it: `ffb360.log`, `ffb360.toml`, `system.txt`, `hid.txt`;
+  your Windows user name should appear nowhere.
+- With a newer release published, the tray menu shows **Update available**
+  and opens the release page.

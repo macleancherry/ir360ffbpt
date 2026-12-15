@@ -11,12 +11,30 @@ pub struct Preset {
 
 /// Presets shown in the setup window. Add bases here from tester reports.
 pub const PRESETS: &[Preset] = &[
-    Preset { model: "MOZA R3", peak_nm: 3.9 },
-    Preset { model: "MOZA R5", peak_nm: 5.5 },
-    Preset { model: "MOZA R9", peak_nm: 9.0 },
-    Preset { model: "MOZA R12", peak_nm: 12.0 },
-    Preset { model: "MOZA R16", peak_nm: 16.0 },
-    Preset { model: "MOZA R21", peak_nm: 21.0 },
+    Preset {
+        model: "MOZA R3",
+        peak_nm: 3.9,
+    },
+    Preset {
+        model: "MOZA R5",
+        peak_nm: 5.5,
+    },
+    Preset {
+        model: "MOZA R9",
+        peak_nm: 9.0,
+    },
+    Preset {
+        model: "MOZA R12",
+        peak_nm: 12.0,
+    },
+    Preset {
+        model: "MOZA R16",
+        peak_nm: 16.0,
+    },
+    Preset {
+        model: "MOZA R21",
+        peak_nm: 21.0,
+    },
 ];
 
 /// Model name used for bases without a preset.
@@ -55,10 +73,15 @@ pub fn native_360_brand(d: &DeviceInfo) -> Option<&'static str> {
     if d.vid == FANATEC_VID || n.contains("fanatec") {
         return Some("Fanatec");
     }
-    [("simucube", "Simucube"), ("asetek", "Asetek"), ("vrs", "VRS"), ("conspit", "Conspit")]
-        .into_iter()
-        .find(|(needle, _)| n.contains(needle))
-        .map(|(_, brand)| brand)
+    [
+        ("simucube", "Simucube"),
+        ("asetek", "Asetek"),
+        ("vrs", "VRS"),
+        ("conspit", "Conspit"),
+    ]
+    .into_iter()
+    .find(|(needle, _)| n.contains(needle))
+    .map(|(_, brand)| brand)
 }
 
 #[cfg(test)]
@@ -66,7 +89,11 @@ mod tests {
     use super::*;
 
     fn d(name: &str, vid: u16, pid: u16) -> DeviceInfo {
-        DeviceInfo { name: name.into(), vid, pid }
+        DeviceInfo {
+            name: name.into(),
+            vid,
+            pid,
+        }
     }
 
     #[test]
@@ -76,9 +103,18 @@ mod tests {
 
     #[test]
     fn guesses_moza_models_from_names() {
-        assert_eq!(guess(&d("MOZA R12 Base", MOZA_VID, 6)).unwrap().peak_nm, 12.0);
-        assert_eq!(guess(&d("Gudsen MOZA R5", 0x1234, 1)).unwrap().model, "MOZA R5");
-        assert_eq!(guess(&d("MOZA R21-Base", MOZA_VID, 9)).unwrap().model, "MOZA R21");
+        assert_eq!(
+            guess(&d("MOZA R12 Base", MOZA_VID, 6)).unwrap().peak_nm,
+            12.0
+        );
+        assert_eq!(
+            guess(&d("Gudsen MOZA R5", 0x1234, 1)).unwrap().model,
+            "MOZA R5"
+        );
+        assert_eq!(
+            guess(&d("MOZA R21-Base", MOZA_VID, 9)).unwrap().model,
+            "MOZA R21"
+        );
         assert_eq!(guess(&d("MOZA Racing Base", MOZA_VID, 1)), None);
         assert_eq!(guess(&d("Logitech G29 R3", 0x046D, 1)), None);
         assert_eq!(guess(&d("MOZA R120", MOZA_VID, 1)), None);
@@ -86,8 +122,14 @@ mod tests {
 
     #[test]
     fn native_brands() {
-        assert_eq!(native_360_brand(&d("FANATEC CSL DD", FANATEC_VID, 1)), Some("Fanatec"));
-        assert_eq!(native_360_brand(&d("Simucube 2 Pro", 0x16D0, 1)), Some("Simucube"));
+        assert_eq!(
+            native_360_brand(&d("FANATEC CSL DD", FANATEC_VID, 1)),
+            Some("Fanatec")
+        );
+        assert_eq!(
+            native_360_brand(&d("Simucube 2 Pro", 0x16D0, 1)),
+            Some("Simucube")
+        );
         assert_eq!(native_360_brand(&d("MOZA R12", MOZA_VID, 1)), None);
     }
 

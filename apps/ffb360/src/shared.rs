@@ -42,6 +42,8 @@ pub struct Shared {
     pub wheel_held: AtomicBool,
     pub missed_ticks: AtomicU64,
     rate_centihz: AtomicU64,
+    /// Process CPU as Task Manager shows it (share of all cores), ×100.
+    cpu_centipct: AtomicU64,
     error: Mutex<Option<String>>,
     pub last_error: Mutex<Option<String>>,
     /// The wheel in use and its safety limit.
@@ -56,7 +58,10 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(config: Config) -> Shared {
-        Shared { config: Mutex::new(config), ..Shared::default() }
+        Shared {
+            config: Mutex::new(config),
+            ..Shared::default()
+        }
     }
 
     pub fn quitting(&self) -> bool {
@@ -89,11 +94,21 @@ impl Shared {
     }
 
     pub fn set_rate(&self, hz: f64) {
-        self.rate_centihz.store((hz * 100.0).round() as u64, Ordering::Relaxed);
+        self.rate_centihz
+            .store((hz * 100.0).round() as u64, Ordering::Relaxed);
     }
 
     pub fn rate(&self) -> f64 {
         self.rate_centihz.load(Ordering::Relaxed) as f64 / 100.0
+    }
+
+    pub fn set_cpu(&self, task_manager_pct: f64) {
+        self.cpu_centipct
+            .store((task_manager_pct * 100.0).round() as u64, Ordering::Relaxed);
+    }
+
+    pub fn cpu(&self) -> f64 {
+        self.cpu_centipct.load(Ordering::Relaxed) as f64 / 100.0
     }
 
     pub fn config(&self) -> (Config, u64) {
@@ -115,7 +130,9 @@ impl Shared {
         let status = self.status();
         let mut lines = vec![format!("ffb360 v{version}")];
         lines.push(match &status {
-            Status::Streaming => format!("Streaming at {:.0} Hz", self.rate()),
+            Status::Streaming => {
+                format!("Streaming at {:.0} Hz, CPU {:.1}%", self.rate(), self.cpu())
+            }
             Status::Error(e) => format!("Error: {e}"),
             s => s.label().to_string(),
         });
@@ -127,7 +144,10 @@ impl Shared {
         }
         if let Some((_, limit)) = self.active.lock().unwrap().as_ref() {
             if *limit < 1.0 {
-                lines.push(format!("Safety limit {:.0}%: raise it after a test drive", limit * 100.0));
+                lines.push(format!(
+                    "Safety limit {:.0}%: raise it after a test drive",
+                    limit * 100.0
+                ));
             }
         }
         if let Some(tag) = self.update.lock().unwrap().as_ref() {
@@ -166,12 +186,17 @@ mod tests {
         assert_eq!(s.tooltip("0.3.0"), "ffb360 v0.3.0\nWaiting for iRacing");
         s.streaming.store(true, Ordering::Relaxed);
         s.set_rate(359.6);
-        let d = DeviceInfo { name: "R12".into(), vid: 1, pid: 2 };
+        s.set_cpu(0.43);
+        let d = DeviceInfo {
+            name: "R12".into(),
+            vid: 1,
+            pid: 2,
+        };
         *s.active.lock().unwrap() = Some((d, 0.25));
         *s.update.lock().unwrap() = Some("v0.3.1".into());
         assert_eq!(
             s.tooltip("0.3.0"),
-            "ffb360 v0.3.0\nStreaming at 360 Hz\nSafety limit 25%: raise it after a test drive\nUpdate available: v0.3.1"
+            "ffb360 v0.3.0\nStreaming at 360 Hz, CPU 0.4%\nSafety limit 25%: raise it after a test drive\nUpdate available: v0.3.1"
         );
         s.set_error(Some("x".repeat(300)));
         assert_eq!(s.tooltip("0.3.0").chars().count(), 127);
@@ -181,7 +206,9 @@ mod tests {
     fn config_generation_bumps() {
         let s = Shared::new(Config::default());
         let (_, g0) = s.config();
-        s.set_config(Config { spin_us: 0, ..Config::default() });
+        let mut c = Config::default();
+        c.spin_us = 0;
+        s.set_config(c);
         let (c, g1) = s.config();
         assert_eq!((c.spin_us, g1), (0, g0 + 1));
     }
