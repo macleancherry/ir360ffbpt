@@ -46,24 +46,25 @@ numbers or device paths.
 
 1. Delete any old `ffb360.toml`, run `ffb360.exe`. The setup window should
    open by itself with the R12 selected, **MOZA R12** / 12 N·m filled in and
-   **Adjust strength and safety limit** unticked. For this first drive, tick
-   it and set **Safety limit** to 25%.
+   **First drive: cap at 25%** ticked.
 2. Click **Test**. The wheel should turn left, then right, gently. If it went
-   right first, tick **Invert direction**, test again, and note it on the
-   issue (it means iRacing's torque sign is the other way round from what
-   ffb360 assumes).
+   right first, tick **Invert direction** and test again.
 3. Follow [SETUP.md](SETUP.md): **Fix app.ini** (iRacing closed), iRacing
    FFB off, Pit House closed. **Save**. (Saving a new wheel without pressing
    Test should ask you to confirm.)
 4. Quit and run `ffb360 --console` so you can watch the log and stats.
 5. Start iRacing and go on track. The console should show `wheel acquired`
    with the R12's name, then a stats line each second.
-6. Confirm the wheel loads up in the right direction.
+6. Drive slowly. Let go of the wheel briefly on a straight: it must settle in
+   the centre. If it swings to one side or oscillates, stop and report it
+   with the diagnostics zip.
+7. In the log, check that `wheel lost` does not repeat. If it does, the line
+   now ends with an error code such as `(0x8000FFFF)`: include it.
 
 ## 3. Full strength
 
-Open setup, untick **Adjust strength and safety limit** (exact pass-through),
-Save, and drive 10 laps. Compare feel with native
+Open setup, untick **First drive** (and leave **Adjust strength and safety
+limit** unticked for exact pass-through), Save, and drive 10 laps. Compare feel with native
 (`loadMozaAPI=1`) and MAIRA.
 
 ## 4. Zero-force checks

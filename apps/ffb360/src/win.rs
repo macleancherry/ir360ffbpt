@@ -123,3 +123,20 @@ pub fn process_cpu_time() -> Duration {
     let ft = |f: FILETIME| (u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime);
     Duration::from_nanos((ft(k) + ft(u)) * 100)
 }
+
+/// Handle any window messages queued for this thread. DirectInput's hidden
+/// cooperative-level window lives on the output thread; keeping its queue
+/// empty stops Windows treating it as not responding.
+pub fn pump_messages() {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
+    };
+    let mut msg = MSG::default();
+    // SAFETY: standard non-blocking message pump on the calling thread.
+    unsafe {
+        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+}

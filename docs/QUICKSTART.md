@@ -14,6 +14,7 @@ Five minutes from download to driving. Full details are in
      **Other** and type its peak torque from the spec sheet.
    - Click **Test**: the wheel turns gently left, then right. If it went right
      first, tick **Invert direction** and test again.
+   - Leave **First drive: cap at 25%** ticked for your first drive.
    - Leave **Adjust strength and safety limit** unticked for exact
      pass-through. Tick it if you want to change **Strength** (higher is
      stronger) or cap output with **Safety limit**.
@@ -29,7 +30,12 @@ Five minutes from download to driving. Full details are in
    its settings stay on the base. Keep Pit House installed: you still need it
    for firmware updates and base settings.
 
-5. Leave **Start ffb360 with Windows** ticked so it is always ready, then
+5. **First drive.** Drive slowly out of the pits with the 25% cap. Let go of
+   the wheel briefly on a straight: it should settle in the centre. If it
+   swings to one side or oscillates, stop, open setup and flip **Invert
+   direction**. Once it's right, untick **First drive** and Save.
+
+6. Leave **Start ffb360 with Windows** ticked so it is always ready, then
    **Save**, start iRacing and drive. Hover the tray icon to see
    `Streaming at 360 Hz` and the CPU ffb360 is using.
 

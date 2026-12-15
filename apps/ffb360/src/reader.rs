@@ -37,15 +37,22 @@ pub fn run(shared: Arc<Shared>, tx: SyncSender<Msg>, wake: Arc<Event>) {
             sleep_unless_quit(&shared, RETRY);
             continue;
         };
-        log::info!("iRacing telemetry found");
-        stream(&shared, &conn, &send);
-        shared.iracing.store(false, Ordering::Relaxed);
-        send(Msg::Disconnected);
-        log::info!("iRacing session ended");
+        // The memory map can exist before iRacing has a session (or after
+        // it closes). Only log a session that actually attached, and wait
+        // before looking again so this never spins.
+        if stream(&shared, &conn, &send) {
+            shared.iracing.store(false, Ordering::Relaxed);
+            send(Msg::Disconnected);
+            log::info!("iRacing session ended");
+        }
+        drop(conn);
+        sleep_unless_quit(&shared, RETRY);
     }
 }
 
-fn stream(shared: &Shared, conn: &Connection, send: &impl Fn(Msg)) {
+/// Stream until iRacing goes away. True if a session was ever attached.
+fn stream(shared: &Shared, conn: &Connection, send: &impl Fn(Msg)) -> bool {
+    let mut attached = false;
     let mut ticks = TickTracker::default();
     let mut session: Option<Session> = None;
     let mut last_err: Option<Error> = None;
@@ -61,11 +68,12 @@ fn stream(shared: &Shared, conn: &Connection, send: &impl Fn(Msg)) {
             None => match Session::attach(conn) {
                 Ok(s) => {
                     log::info!("attached to iRacing session");
+                    attached = true;
                     ticks.reset();
                     shared.iracing.store(true, Ordering::Relaxed);
                     session.insert(s)
                 }
-                Err(Error::NotConnected) => return,
+                Err(Error::NotConnected) => return attached,
                 Err(e) => {
                     // e.g. a replay without SteeringWheelTorque_ST: no data.
                     shared.iracing.store(false, Ordering::Relaxed);
@@ -101,11 +109,12 @@ fn stream(shared: &Shared, conn: &Connection, send: &impl Fn(Msg)) {
                     on_track: f.on_track,
                 }),
             },
-            Err(Error::NotConnected) => return,
+            Err(Error::NotConnected) => return attached,
             Err(Error::SessionChanged) => session = None,
             Err(e) => report(e),
         }
     }
+    attached
 }
 
 fn sleep_unless_quit(shared: &Shared, total: Duration) {

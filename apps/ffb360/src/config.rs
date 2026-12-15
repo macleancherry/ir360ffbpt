@@ -11,6 +11,16 @@ use serde::Deserialize;
 
 use crate::profiles;
 
+/// Output cap while `first_drive` is on.
+pub const FIRST_DRIVE_LIMIT: f32 = 0.25;
+/// The Test button's direction convention. Version 1 (up to 0.3.0-beta.4)
+/// had it backwards, so Invert set from that test is the wrong way round.
+pub const TEST_VERSION: u32 = 2;
+
+fn old_test_version() -> u32 {
+    1
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -29,6 +39,11 @@ pub struct Profile {
     /// Safety limit, 0.0 to 1.0. Used only with `adjust`.
     pub max_output: f32,
     pub invert: bool,
+    /// Cap output at 25% until the direction is confirmed on track.
+    pub first_drive: bool,
+    /// Which Test convention `invert` was chosen with.
+    #[serde(default = "old_test_version")]
+    pub test_version: u32,
 }
 
 impl Default for Profile {
@@ -41,6 +56,8 @@ impl Default for Profile {
             gain: 1.0,
             max_output: 1.0,
             invert: false,
+            first_drive: true,
+            test_version: TEST_VERSION,
         }
     }
 }
@@ -69,11 +86,14 @@ impl Profile {
     /// Exact pass-through unless adjusting: iRacing's N·m mapped 1:1 onto
     /// the base's range, nothing else.
     pub fn scaling(&self) -> Scaling {
-        let (gain, max_output) = if self.adjusting() {
+        let (gain, mut max_output) = if self.adjusting() {
             (self.gain, self.max_output)
         } else {
             (1.0, 1.0)
         };
+        if self.first_drive {
+            max_output = max_output.min(FIRST_DRIVE_LIMIT);
+        }
         Scaling {
             gain,
             max_torque_nm: self.max_torque_nm,
@@ -85,7 +105,9 @@ impl Profile {
     /// For the log.
     pub fn describe(&self) -> String {
         let s = self.scaling();
-        let mode = if self.adjusting() {
+        let mode = if self.first_drive {
+            format!("first drive (capped at {:.0}%)", s.max_output * 100.0)
+        } else if self.adjusting() {
             format!(
                 "strength {:.0}%, limit {:.0}%",
                 s.gain * 100.0,
@@ -102,6 +124,17 @@ impl Profile {
 
     fn validate(&mut self, key: &str, warn: &mut Vec<String>) {
         self.adjust = Some(self.adjusting());
+        if self.test_version < TEST_VERSION {
+            self.invert = !self.invert;
+            self.first_drive = true;
+            self.test_version = TEST_VERSION;
+            warn.push(format!(
+                "{key}: the Test button in 0.3.0-beta.4 and earlier showed the direction \
+                 backwards, so invert is now {} and output is capped at 25% for a first \
+                 drive; check the direction on track, then untick First drive in setup",
+                self.invert
+            ));
+        }
         let d = Profile::default();
         if !self.gain.is_finite() || self.gain < 0.0 {
             warn.push(format!(
@@ -273,6 +306,11 @@ impl Config {
                 "safety limit, 0.0 to 1.0",
             );
             s += &format!("invert = {}\n", p.invert);
+            s += &line(
+                format!("first_drive = {}", p.first_drive),
+                "cap output at 25% until the direction is confirmed on track",
+            );
+            s += &format!("test_version = {}\n", p.test_version);
         }
         s
     }
@@ -370,6 +408,10 @@ mod tests {
         let mut p = Profile::new_for(&r12());
         assert_eq!((p.model.as_str(), p.max_torque_nm), ("MOZA R12", 12.0));
         assert!(!p.adjusting());
+        // A new wheel starts with the first-drive cap.
+        assert!(p.first_drive);
+        assert_eq!(p.scaling().apply(30.0), FIRST_DRIVE_LIMIT);
+        p.first_drive = false;
         // Stored strength and limit are ignored until adjust is on.
         p.gain = 0.5;
         p.max_output = 0.25;
@@ -398,8 +440,29 @@ mod tests {
     }
 
     #[test]
+    fn beta4_profiles_get_invert_flipped_and_capped() {
+        // The exact profile that went wrong on track: invert chosen with the
+        // old, backwards Test button, full pass-through.
+        let text = "[wheels.\"346E:0006\"]\nname = \"MOZA R12 Base\"\nmodel = \"MOZA R12\"\n\
+                    max_torque_nm = 12.0\nadjust = false\ngain = 1.0\nmax_output = 1.0\n\
+                    invert = true\n";
+        let (c, warn) = Config::parse(text).unwrap();
+        let p = c.profile(&r12()).unwrap();
+        assert!(!p.invert);
+        assert!(p.first_drive);
+        assert_eq!(p.test_version, TEST_VERSION);
+        assert_eq!(p.scaling().apply(12.0), FIRST_DRIVE_LIMIT);
+        assert_eq!(warn.len(), 1);
+        // Saved and read back, it is not flipped a second time.
+        let (again, warn) = Config::parse(&c.render()).unwrap();
+        assert!(!again.profile(&r12()).unwrap().invert);
+        assert!(warn.is_empty());
+    }
+
+    #[test]
     fn profile_lookup_by_vid_pid() {
-        let text = "[wheels.\"346e:0006\"]\nmax_torque_nm = 12.0\ngain = 0.9\nmax_output = 1.0\n";
+        let text = "[wheels.\"346e:0006\"]\nmax_torque_nm = 12.0\ngain = 0.9\nmax_output = 1.0\n\
+                    test_version = 2\n";
         let (c, _) = Config::parse(text).unwrap();
         let p = c.profile(&r12()).unwrap();
         assert_eq!((p.gain, p.max_output, p.invert), (0.9, 1.0, false));
@@ -416,7 +479,8 @@ mod tests {
     #[test]
     fn bad_values_are_fixed_with_warnings() {
         let text = "stale_ms = 5\nbackend = \"hid\"\nlog_level = \"loud\"\nspin_us = 99999\n\
-                    [wheels.\"346E:0006\"]\ngain = -2.0\nmax_torque_nm = 0.0\nmax_output = 3.0\n";
+                    [wheels.\"346E:0006\"]\ngain = -2.0\nmax_torque_nm = 0.0\nmax_output = 3.0\n\
+                    test_version = 2\n";
         let (c, warn) = Config::parse(text).unwrap();
         let p = &c.wheels["346E:0006"];
         assert_eq!((p.gain, p.max_torque_nm, p.max_output), (1.0, 10.0, 1.0));

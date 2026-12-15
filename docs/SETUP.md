@@ -57,6 +57,7 @@ first time, the setup window opens:
 | Strength | Multiplies iRacing's torque; higher is stronger. Useful if strong cars clip on your base. |
 | Safety limit | Hard ceiling on output. |
 | Invert direction | Flip if the wheel pulls the wrong way. |
+| First drive: cap at 25% | On for a new wheel. Caps output at 25% until you've confirmed on track that the wheel pulls back to the centre. Untick it after that. |
 | Test | Gentle pulse: left for half a second, then right. |
 | Start ffb360 with Windows | Ticked by default on first setup. Adds ffb360 to your startup apps (no admin rights needed); untick to remove it. |
 | Timing precision | Advanced: how long ffb360 busy-waits before each sample (0 to 300 µs, default 300). |

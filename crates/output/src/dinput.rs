@@ -139,17 +139,22 @@ impl Drop for Live {
     }
 }
 
+/// The Windows message plus its HRESULT, so logs can be looked up.
+fn describe(e: &windows::core::Error) -> String {
+    format!("{} (0x{:08X})", e.message(), e.code().0 as u32)
+}
+
 fn failed(e: windows::core::Error) -> Error {
-    Error::Failed(e.message())
+    Error::Failed(describe(&e))
 }
 
 fn lost_or_failed(e: windows::core::Error) -> Error {
     let code = e.code();
     if code == DIERR_INPUTLOST || code == DIERR_NOTACQUIRED || code.0 == DIERR_NOTEXCLUSIVEACQUIRED
     {
-        Error::DeviceLost(e.message())
+        Error::DeviceLost(describe(&e))
     } else {
-        Error::Failed(e.message())
+        Error::Failed(describe(&e))
     }
 }
 

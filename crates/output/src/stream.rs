@@ -8,12 +8,19 @@ use pacer::{Action, BATCH, Emit, Pacer, Stats};
 use crate::safety::{self, Safety};
 use crate::{Error, ForceOutput, Scaling};
 
+/// After the wheel is (re)acquired, force fades in over this long instead
+/// of arriving at full strength in one step.
+pub const RAMP: Duration = Duration::from_secs(1);
+
 pub struct Stream<B: ForceOutput> {
     out: B,
     pacer: Pacer,
     scaling: Scaling,
     safety: &'static Safety,
     panicked: bool,
+    /// When the first force after start was sent; the fade-in runs from here.
+    ramp_from: Option<Duration>,
+    ramp: Duration,
 }
 
 impl<B: ForceOutput> Stream<B> {
@@ -33,6 +40,8 @@ impl<B: ForceOutput> Stream<B> {
             scaling,
             safety,
             panicked: false,
+            ramp_from: None,
+            ramp: RAMP,
         }
     }
 
@@ -55,6 +64,11 @@ impl<B: ForceOutput> Stream<B> {
     /// Takes effect from the next sample (hot reload).
     pub fn set_scaling(&mut self, s: Scaling) {
         self.scaling = s;
+    }
+
+    /// Fade-in length after start; zero for none.
+    pub fn set_ramp(&mut self, ramp: Duration) {
+        self.ramp = ramp;
     }
 
     pub fn set_stale(&mut self, stale: Duration) {
@@ -100,7 +114,14 @@ impl<B: ForceOutput> Stream<B> {
         };
         match e.action {
             Action::Set(torque) => {
-                if let Err(err) = self.out.set(self.scaling.apply(torque)) {
+                let from = *self.ramp_from.get_or_insert(now);
+                let since = now.saturating_sub(from);
+                let fade = if since >= self.ramp {
+                    1.0
+                } else {
+                    since.as_secs_f32() / self.ramp.as_secs_f32()
+                };
+                if let Err(err) = self.out.set(self.scaling.apply(torque) * fade) {
                     self.out.zero();
                     self.pacer.stop(now);
                     let _ = self.pacer.poll(now); // already zeroed above
@@ -176,6 +197,7 @@ mod tests {
     #[test]
     fn reader_to_output_end_to_end() {
         let (mut s, log) = stream();
+        s.set_ramp(Duration::ZERO);
         s.on_frame(ms(0), T, true);
         drain(&mut s, ms(16));
         // 12 N·m max torque: 6 -> 0.5, 24 -> clamped 1.0
@@ -187,6 +209,7 @@ mod tests {
     #[test]
     fn scaling_hot_reload_applies_to_next_sample() {
         let (mut s, log) = stream();
+        s.set_ramp(Duration::ZERO);
         s.on_frame(ms(0), T, true);
         s.poll(ms(0)).unwrap();
         s.set_scaling(Scaling {
@@ -196,6 +219,34 @@ mod tests {
         });
         drain(&mut s, ms(16));
         assert_eq!(sets(&log), vec![0.5, -0.2, 0.2, 0.2, -0.2, -0.2]);
+    }
+
+    #[test]
+    fn force_fades_in_after_start() {
+        let (mut s, log) = stream();
+        let full = [12.0; 6]; // 100% once faded in
+        let mut t = 0;
+        while t <= 1200 {
+            s.on_frame(ms(t), full, true);
+            drain(&mut s, ms(t + 16));
+            t += 16;
+        }
+        let out = sets(&log);
+        assert_eq!(out[0], 0.0, "starts from zero");
+        assert!(out.windows(2).all(|w| w[1] >= w[0]), "never jumps back");
+        let half = out[(out.len() as f32 * 0.4) as usize];
+        assert!(half > 0.2 && half < 0.8, "fading at {half}");
+        assert_eq!(*out.last().unwrap(), 1.0, "full force after the ramp");
+    }
+
+    #[test]
+    fn a_new_stream_fades_in_again() {
+        // Reacquiring after a lost device builds a new Stream: no full-force
+        // step on reconnect.
+        let (mut s, log) = stream();
+        s.on_frame(ms(5000), [12.0; 6], true);
+        s.poll(ms(5000)).unwrap();
+        assert_eq!(sets(&log), vec![0.0]);
     }
 
     #[test]
