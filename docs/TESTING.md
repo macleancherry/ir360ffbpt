@@ -3,7 +3,7 @@
 CI covers the logic with unit tests against fakes. The hardware path is
 checked by hand on the sim PC with this script.
 
-> v0.0.1: only step 0 applies.
+> Up to M1: steps 0 and 1 apply.
 
 ## 0. Release smoke test
 
@@ -14,7 +14,17 @@ checked by hand on the sim PC with this script.
 
 ## 1. HID dump (from M1)
 
-Run `ffb360-hid`, save the dump and attach it to the GitHub issue for v0.2.
+1. Plug in the R12. Pit House can stay closed; nothing is sent to the wheel.
+2. Double-click `ffb360-hid.exe` (or run it from a terminal). It lists every
+   HID interface, dumps the ones marked `[FFB]`, and saves
+   `ffb360-hid-dump.txt` next to where it ran.
+3. If the R12 is not marked `[FFB]`, run `ffb360-hid --all` instead.
+4. Check the **Findings** section names a Set Constant Force Report.
+5. Attach `ffb360-hid-dump.txt` to the GitHub issue for v0.2, with the R12
+   firmware version from Pit House.
+
+The dump has VID/PID, product names and report layouts only: no serial
+numbers or device paths.
 
 ## 2. First drive (from v0.1.0)
 
