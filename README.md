@@ -50,7 +50,7 @@ then capped at `max_output`.
 | ✅ | M0: repo, workspace skeleton, CI and release | `v0.0.1` |
 | ✅ | M1: `ffb360-hid` HID enumeration and output report dump | `v0.0.1` |
 | ✅ | M2: `irsdk` memory map reader with fixture tests | `v0.0.2` |
-| | M3: `pacer` scheduling logic | |
+| ✅ | M3: `pacer` scheduling logic | |
 | | M4: DirectInput backend + watchdog | |
 | | M5: tray app | `v0.1.0` |
 | | M6 (conditional): raw HID backend | `v0.2.0` |
