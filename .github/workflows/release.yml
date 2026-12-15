@@ -88,6 +88,13 @@ jobs:
           Pop-Location
           Get-Content dist/SHA256SUMS.txt
 
+      - name: Release notes
+        if: steps.version.outputs.needed == 'true'
+        shell: bash
+        run: |
+          notes="docs/releases/${{ steps.version.outputs.tag }}.md"
+          if [ -f "$notes" ]; then cp "$notes" dist/NOTES.md; else : > dist/NOTES.md; fi
+
       - name: Create tag and release
         if: steps.version.outputs.needed == 'true'
         uses: softprops/action-gh-release@v2
@@ -97,5 +104,6 @@ jobs:
           files: |
             dist/*.zip
             dist/SHA256SUMS.txt
+          body_path: dist/NOTES.md
           generate_release_notes: true
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}

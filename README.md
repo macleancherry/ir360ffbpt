@@ -107,8 +107,9 @@ stable Rust with the `x86_64-pc-windows-msvc` target and run
 
 Change `version` under `[workspace.package]` in `Cargo.toml` and merge to
 `main`. The Release workflow builds the zip, tags `v<version>` and publishes
-the release with `SHA256SUMS.txt`. Versions with a suffix such as
-`0.3.0-beta.1` are published as pre-releases.
+the release with `SHA256SUMS.txt`. If `docs/releases/v<version>.md` exists, it
+becomes the release text. Versions with a suffix such as `0.3.0-beta.1` are
+published as pre-releases.
 
 ## Milestones
 
