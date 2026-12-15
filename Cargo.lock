@@ -4,26 +4,32 @@ version = 4
 
 [[package]]
 name = "ffb360"
-version = "0.0.1"
+version = "0.0.2"
+dependencies = [
+ "irsdk",
+]
 
 [[package]]
 name = "ffb360-hid"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "irsdk"
-version = "0.0.1"
+version = "0.0.2"
+dependencies = [
+ "windows",
+]
 
 [[package]]
 name = "output"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "pacer"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "proc-macro2"
