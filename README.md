@@ -33,6 +33,12 @@ otherwise drives at 60 Hz.
 - **One-click diagnostics.** Save diagnostics writes a zip of the log, config
   and wheel details to your Desktop, with your Windows user name removed.
 - **Update notice.** The tray menu shows when a newer release is available.
+- **Starts with Windows.** Ticked by default in the setup window, so ffb360 is
+  already waiting when you launch iRacing. Opening it a second time brings up
+  the running copy's setup window instead of starting another one.
+- **Pit House warning.** If Pit House is still running when you start a
+  session, ffb360 tells you, because it can hold the wheel and use CPU in the
+  background.
 - **Portable.** It is a single small exe that runs from any folder without an
   installer or admin rights.
 
@@ -64,7 +70,9 @@ listed in [docs/HARDWARE.md](docs/HARDWARE.md).
 ffb360 sits in the tray and waits for iRacing. It takes control of the wheel
 when a session starts and releases it when iRacing closes. Hover the icon to
 see its state and CPU use. Right-click for **Set up wheel**,
-**Save diagnostics**, **Update available** and **Quit**.
+**Save diagnostics**, **Update available** and **Quit**. To stop it starting
+with Windows, untick **Start ffb360 with Windows** in the setup window or
+disable it in Task Manager's Startup apps tab.
 
 `ffb360.log` next to the exe records a stats line every 10 seconds while
 driving. Run `ffb360 --console` to watch them live.

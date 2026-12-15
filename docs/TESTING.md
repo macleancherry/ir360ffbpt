@@ -108,3 +108,13 @@ for comparison.
   your Windows user name should appear nowhere.
 - With a newer release published, the tray menu shows **Update available**
   and opens the release page.
+- **Start ffb360 with Windows** is ticked on first setup. After Save,
+  ffb360 shows in Task Manager → Startup apps; sign out and in again and it
+  should be in the tray. Unticking and saving removes it.
+- Move the ffb360 folder and run the exe from the new place: the startup
+  entry should follow (log line `startup entry moved to ...`).
+- With ffb360 running, double-click `ffb360.exe` again: no second tray icon
+  appears, and the running copy's setup window opens.
+- Open Pit House: within 5 s the tray tooltip says `Pit House is running`.
+  Start an iRacing session with it open: a pop-up reminder appears once.
+  Exit Pit House from its tray icon: the tooltip line goes away.

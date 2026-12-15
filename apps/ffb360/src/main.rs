@@ -8,8 +8,10 @@ mod appini;
 mod config;
 mod diagnostics;
 mod logging;
+mod pithouse;
 mod profiles;
 mod shared;
+mod startup;
 mod stats;
 mod timing;
 mod version;
@@ -115,6 +117,15 @@ fn run_app(console_mode: bool) -> i32 {
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
         .unwrap_or_else(std::env::temp_dir);
+    // One copy only: a second launch (say, double-clicking the exe while it
+    // already runs from startup) opens the running copy's setup instead.
+    if !winutil::claim_single_instance() {
+        winutil::signal_running_instance();
+        if console_mode {
+            eprintln!("ffb360 is already running: opened its setup window instead");
+        }
+        return 0;
+    }
     let config_path = dir.join("ffb360.toml");
     let (config, warnings, config_err) = match config::Config::load_or_create(&config_path) {
         Ok((c, w)) => (c, w, None),
@@ -133,6 +144,10 @@ fn run_app(console_mode: bool) -> i32 {
     }
     if let Some(e) = config_err {
         log::error!("{e}; using defaults");
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        startup::follow_move(&exe);
     }
 
     // Panic: log it, then (hook installed second, runs first) zero the wheel.

@@ -40,6 +40,8 @@ pub struct Shared {
     pub hold_off: AtomicBool,
     /// The output thread currently has the wheel acquired.
     pub wheel_held: AtomicBool,
+    /// MOZA Pit House is running.
+    pub pit_house: AtomicBool,
     pub missed_ticks: AtomicU64,
     rate_centihz: AtomicU64,
     /// Process CPU as Task Manager shows it (share of all cores), ×100.
@@ -138,6 +140,9 @@ impl Shared {
         });
         if self.needs_setup.load(Ordering::Relaxed) {
             lines.push("Wheel not set up: right-click > Set up wheel".into());
+        }
+        if self.pit_house.load(Ordering::Relaxed) {
+            lines.push(crate::pithouse::WARNING.into());
         }
         if let Some(issue) = self.setup_issue.lock().unwrap().as_ref() {
             lines.push(issue.clone());

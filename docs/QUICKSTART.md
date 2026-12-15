@@ -29,7 +29,8 @@ Five minutes from download to driving. Full details are in
    its settings stay on the base. Keep Pit House installed: you still need it
    for firmware updates and base settings.
 
-5. **Save**, start iRacing and drive. Hover the tray icon to see
+5. Leave **Start ffb360 with Windows** ticked so it is always ready, then
+   **Save**, start iRacing and drive. Hover the tray icon to see
    `Streaming at 360 Hz` and the CPU ffb360 is using.
 
 ## Timing precision (optional)
