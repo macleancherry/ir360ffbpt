@@ -68,6 +68,17 @@ pub fn is_moza(d: &DeviceInfo) -> bool {
 }
 
 /// Bases iRacing already drives at 360 Hz natively: ffb360 adds little.
+/// Virtual controllers such as vJoy, which list as force feedback devices
+/// but are not wheels.
+pub fn is_virtual(d: &DeviceInfo) -> bool {
+    (d.vid == 0x1234 && d.pid == 0xBEAD) || d.name.to_lowercase().contains("vjoy")
+}
+
+/// Real wheels first, virtual devices last, otherwise in Windows' order.
+pub fn real_first(devices: &mut [DeviceInfo]) {
+    devices.sort_by_key(is_virtual);
+}
+
 pub fn native_360_brand(d: &DeviceInfo) -> Option<&'static str> {
     let n = d.name.to_lowercase();
     if d.vid == FANATEC_VID || n.contains("fanatec") {
@@ -138,5 +149,23 @@ mod tests {
         assert_eq!(preset("MOZA R9").unwrap().peak_nm, 9.0);
         assert!(preset(OTHER).is_none());
         assert!(is_moza(&d("Gudsen", MOZA_VID, 1)));
+    }
+
+    #[test]
+    fn vjoy_sorts_after_real_wheels() {
+        let vjoy = DeviceInfo {
+            name: "vJoy Device".into(),
+            vid: 0x1234,
+            pid: 0xBEAD,
+        };
+        let r12 = DeviceInfo {
+            name: "MOZA R12 Base".into(),
+            vid: 0x346E,
+            pid: 0x0006,
+        };
+        let mut list = vec![vjoy.clone(), r12.clone()];
+        real_first(&mut list);
+        assert_eq!(list, vec![r12.clone(), vjoy.clone()]);
+        assert!(is_virtual(&vjoy) && !is_virtual(&r12));
     }
 }

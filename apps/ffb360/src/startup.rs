@@ -16,6 +16,17 @@ pub fn points_at(stored: &str, exe: &Path) -> bool {
     stored.trim().eq_ignore_ascii_case(&command_for(exe))
 }
 
+/// Running from Windows' temp folder, which is what happens when the exe
+/// is opened straight from the zip. Settings saved there are lost.
+pub fn in_temp(exe: &Path, temp: &Path) -> bool {
+    let exe = exe.to_string_lossy().to_lowercase();
+    let temp = temp.to_string_lossy().to_lowercase();
+    !temp.is_empty() && exe.starts_with(temp.trim_end_matches(['\\', '/']))
+}
+
+pub const IN_TEMP: &str =
+    "ffb360 is running from inside the zip: unzip it to a folder first, or settings won't be kept";
+
 #[cfg(windows)]
 pub use reg::{current, disable, enable, follow_move};
 
@@ -116,5 +127,13 @@ mod tests {
         assert_eq!(command_for(exe), r#""C:\Games\ffb360\ffb360.exe""#);
         assert!(points_at(r#""c:\games\FFB360\ffb360.exe" "#, exe));
         assert!(!points_at(r#""C:\Old\ffb360.exe""#, exe));
+    }
+
+    #[test]
+    fn spots_running_from_the_zip() {
+        let temp = Path::new(r"C:\Users\x\AppData\Local\Temp\");
+        let zipped = Path::new(r"C:\Users\x\AppData\Local\Temp\abc_ffb360.zip.338\ffb360.exe");
+        assert!(in_temp(zipped, temp));
+        assert!(!in_temp(Path::new(r"C:\Games\ffb360\ffb360.exe"), temp));
     }
 }
