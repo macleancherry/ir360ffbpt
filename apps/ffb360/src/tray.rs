@@ -1,0 +1,261 @@
+//! Tray icon: status tooltip and icon, a Quit menu, and config hot reload.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Shell::{
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
+    GetCursorPos, GetMessageW, HICON, HWND_MESSAGE, IDI_APPLICATION, IDI_ERROR, IDI_INFORMATION,
+    IDI_SHIELD, LoadIconW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PostQuitMessage,
+    RegisterClassW, SetForegroundWindow, SetTimer, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON,
+    TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_COMMAND, WM_CONTEXTMENU,
+    WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+};
+use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::config::Config;
+use crate::shared::{Shared, Status};
+
+const WM_TRAY: u32 = WM_APP + 1;
+const ID_QUIT: usize = 1;
+const TIMER_ID: usize = 1;
+const TIMER_MS: u32 = 500;
+
+struct Tray {
+    shared: Arc<Shared>,
+    config_path: PathBuf,
+    config_mtime: Option<SystemTime>,
+    tip: String,
+    icon_status: String,
+}
+
+thread_local! {
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+}
+
+/// Run the tray on this thread until Quit (or `shared.quit` is set).
+pub fn run(shared: Arc<Shared>, config_path: PathBuf) -> Result<(), String> {
+    // SAFETY: a null module name returns this exe's handle.
+    let hinst = unsafe { GetModuleHandleW(None) }.map_err(|e| e.message())?;
+    let class = WNDCLASSW {
+        lpfnWndProc: Some(wndproc),
+        hInstance: hinst.into(),
+        lpszClassName: w!("ffb360_tray"),
+        ..Default::default()
+    };
+    // SAFETY: the class struct and its static strings outlive the call.
+    if unsafe { RegisterClassW(&class) } == 0 {
+        return Err("cannot register tray window class".into());
+    }
+    // SAFETY: a message-only window of the class registered above.
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("ffb360_tray"),
+            w!("ffb360"),
+            WINDOW_STYLE(0),
+            0,
+            0,
+            0,
+            0,
+            Some(HWND_MESSAGE),
+            None,
+            Some(hinst.into()),
+            None,
+        )
+    }
+    .map_err(|e| e.message())?;
+
+    let config_mtime = mtime(&config_path);
+    TRAY.with(|t| {
+        *t.borrow_mut() = Some(Tray {
+            shared,
+            config_path,
+            config_mtime,
+            tip: String::new(),
+            icon_status: String::new(),
+        })
+    });
+    notify(hwnd, NIM_ADD, "ffb360", &Status::WaitingForIracing);
+    refresh(hwnd);
+    // SAFETY: hwnd is our live window; no callback, WM_TIMER is posted.
+    unsafe { SetTimer(Some(hwnd), TIMER_ID, TIMER_MS, None) };
+
+    let mut msg = MSG::default();
+    // SAFETY: standard message loop on the thread that owns the window.
+    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+        // SAFETY: msg was filled by GetMessageW.
+        unsafe { DispatchMessageW(&msg) };
+    }
+    remove_icon(hwnd);
+    Ok(())
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_TIMER => {
+            on_timer(hwnd);
+            LRESULT(0)
+        }
+        WM_TRAY => {
+            let event = (lp.0 & 0xFFFF) as u32;
+            if event == WM_RBUTTONUP || event == WM_LBUTTONUP || event == WM_CONTEXTMENU {
+                show_menu(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_COMMAND if (wp.0 & 0xFFFF) == ID_QUIT => {
+            with_tray(|t| t.shared.request_quit());
+            // SAFETY: called on the message loop thread.
+            unsafe { PostQuitMessage(0) };
+            LRESULT(0)
+        }
+        // SAFETY: default handling for everything else.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
+    }
+}
+
+fn with_tray<R>(f: impl FnOnce(&mut Tray) -> R) -> Option<R> {
+    TRAY.with(|t| t.try_borrow_mut().ok().and_then(|mut t| t.as_mut().map(f)))
+}
+
+fn on_timer(hwnd: HWND) {
+    if with_tray(|t| t.shared.quitting()).unwrap_or(true) {
+        // SAFETY: called on the message loop thread.
+        unsafe { PostQuitMessage(0) };
+        return;
+    }
+    reload_config_if_changed();
+    refresh(hwnd);
+}
+
+fn refresh(hwnd: HWND) {
+    let update = with_tray(|t| {
+        let status = t.shared.status();
+        let tip = t.shared.tooltip(env!("CARGO_PKG_VERSION"));
+        let label = status.label().to_string();
+        let changed = tip != t.tip || label != t.icon_status;
+        t.tip = tip.clone();
+        t.icon_status = label;
+        changed.then_some((tip, status))
+    });
+    if let Some(Some((tip, status))) = update {
+        notify(hwnd, NIM_MODIFY, &tip, &status);
+    }
+}
+
+fn icon(status: &Status) -> HICON {
+    let id = match status {
+        Status::WaitingForIracing => IDI_APPLICATION,
+        Status::Connected => IDI_INFORMATION,
+        Status::Streaming => IDI_SHIELD,
+        Status::Error(_) => IDI_ERROR,
+    };
+    // SAFETY: loading a stock system icon.
+    unsafe { LoadIconW(None, id) }.unwrap_or_default()
+}
+
+fn notify(
+    hwnd: HWND,
+    action: windows::Win32::UI::Shell::NOTIFY_ICON_MESSAGE,
+    tip: &str,
+    status: &Status,
+) {
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+        uCallbackMessage: WM_TRAY,
+        hIcon: icon(status),
+        ..Default::default()
+    };
+    for (dst, src) in nid.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
+        *dst = src;
+    }
+    // SAFETY: nid is fully initialised for this call.
+    let _ = unsafe { Shell_NotifyIconW(action, &nid) };
+}
+
+fn remove_icon(hwnd: HWND) {
+    let nid = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        ..Default::default()
+    };
+    // SAFETY: nid identifies the icon added in run().
+    let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &nid) };
+}
+
+fn show_menu(hwnd: HWND) {
+    let label = with_tray(|t| t.shared.tooltip(env!("CARGO_PKG_VERSION")))
+        .unwrap_or_default()
+        .lines()
+        .nth(1)
+        .unwrap_or_default()
+        .to_string();
+    let label = HSTRING::from(label);
+    // SAFETY: the menu is created, shown and destroyed here; strings outlive
+    // the calls; hwnd is our window.
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else { return };
+        let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, &label);
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quit"));
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = TrackPopupMenu(
+            menu,
+            TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
+            pt.x,
+            pt.y,
+            None,
+            hwnd,
+            None,
+        );
+        let _ = DestroyMenu(menu);
+    }
+}
+
+fn mtime(path: &PathBuf) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// FR6: apply `ffb360.toml` edits without restarting.
+fn reload_config_if_changed() {
+    with_tray(|t| {
+        let now = mtime(&t.config_path);
+        if now == t.config_mtime {
+            return;
+        }
+        t.config_mtime = now;
+        let text = match std::fs::read_to_string(&t.config_path) {
+            Ok(s) => s,
+            Err(e) => return log::warn!("config not reloaded: {e}"),
+        };
+        match Config::parse(&text) {
+            Ok((c, warnings)) => {
+                for w in warnings {
+                    log::warn!("config: {w}");
+                }
+                let (old, _) = t.shared.config();
+                if c.device != old.device {
+                    log::info!("device change applies after the wheel is next acquired");
+                }
+                log::set_max_level(c.level());
+                t.shared.set_config(c);
+            }
+            Err(e) => log::warn!("config not reloaded, keeping previous: {e}"),
+        }
+    });
+}

@@ -3,9 +3,6 @@
 ffb360 replaces iRacing's own force feedback output. iRacing must not drive
 the wheel at the same time, and Pit House must not hold the device.
 
-> v0.0.1 is a skeleton release; the app does not drive the wheel yet. These
-> steps apply from v0.1.0.
-
 ## 1. Turn off iRacing's MOZA 360 Hz API
 
 1. Close iRacing.
@@ -31,7 +28,10 @@ you want to change base settings. Whatever is set on the base stays.
 
 Unzip the release anywhere and run `ffb360.exe`. It starts in the tray and
 attaches when iRacing starts. Edit `ffb360.toml` next to the exe to change
-strength or direction.
+strength or direction; saved changes apply within a second.
+
+**First time:** set `max_output = 0.2` in `ffb360.toml` before driving, check
+the wheel pulls the right way (flip `invert` if not), then raise it.
 
 ## Going back to native
 

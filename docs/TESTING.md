@@ -3,7 +3,8 @@
 CI covers the logic with unit tests against fakes. The hardware path is
 checked by hand on the sim PC with this script.
 
-> Up to M2: steps 0, 1 and 1b apply.
+> From v0.1.0-beta.1 every step applies. Steps 2 to 5 decide whether v0.2
+> (raw HID) is needed.
 
 ## 0. Release smoke test
 
@@ -43,8 +44,15 @@ numbers or device paths.
 
 ## 2. First drive (from v0.1.0)
 
-With `max_output = 0.2`, start iRacing, go on track and confirm the wheel
-loads up in the right direction. Flip `invert` if not.
+1. Follow [SETUP.md](SETUP.md) (app.ini, iRacing FFB off, Pit House closed).
+2. Set `max_output = 0.2` in `ffb360.toml`.
+3. Run `ffb360 --console` so you can watch the log and stats.
+4. Start iRacing and go on track. The console should show `wheel acquired`
+   with the R12's name, then a stats line each second.
+5. Confirm the wheel loads up in the right direction. Flip `invert` and
+   save if not; it applies within a second.
+6. If you see `no match for config device`, check the name it picked and
+   set `device` to it (or to the VID:PID from `ffb360-hid`).
 
 ## 3. Full strength
 
@@ -62,7 +70,9 @@ Each of these must drop force to zero:
 
 ## 5. Record results
 
-Read the stats log and record the numbers against these targets:
+Read the stats lines in `ffb360.log` (rate, late p50/p99/max, missed ticks,
+CPU) and record the numbers against these targets. If CPU is over 1%, try
+`spin_us = 0` and record jitter and CPU again.
 
 | Measure | Target | Result |
 |---|---|---|
