@@ -10,8 +10,8 @@ use std::time::SystemTime;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
-    Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
@@ -25,7 +25,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::config::Config;
 use crate::shared::{Shared, Status};
-use crate::{diag_win, setup, update, winutil};
+use crate::{diag_win, pithouse, setup, update, winutil};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const ID_QUIT: usize = 1;
@@ -34,6 +34,8 @@ const ID_DIAG: usize = 3;
 const ID_UPDATE: usize = 4;
 const TIMER_ID: usize = 1;
 const TIMER_MS: u32 = 500;
+/// Look for Pit House every this many timer ticks (5 s).
+const PIT_HOUSE_EVERY: u32 = 10;
 
 struct Tray {
     shared: Arc<Shared>,
@@ -43,6 +45,9 @@ struct Tray {
     icon_status: String,
     /// The setup window opened by itself once for an unknown wheel.
     auto_opened: bool,
+    ticks: u32,
+    /// The Pit House pop-up has shown during this iRacing session.
+    pit_house_warned: bool,
 }
 
 thread_local! {
@@ -91,6 +96,8 @@ pub fn run(shared: Arc<Shared>, config_path: PathBuf) -> Result<(), String> {
             tip: String::new(),
             icon_status: String::new(),
             auto_opened: false,
+            ticks: 0,
+            pit_house_warned: false,
         })
     });
     notify(hwnd, NIM_ADD, "ffb360", &Status::WaitingForIracing);
@@ -122,6 +129,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     match msg {
         WM_TIMER => {
             on_timer(hwnd);
+            LRESULT(0)
+        }
+        winutil::WM_OPEN_SETUP => {
+            open_setup();
             LRESULT(0)
         }
         WM_TRAY => {
@@ -175,7 +186,60 @@ fn on_timer(hwnd: HWND) {
     if auto == Some(true) && !setup::is_open() {
         open_setup();
     }
+    check_pit_house(hwnd);
     refresh(hwnd);
+}
+
+/// Flag Pit House in the tooltip, and pop up a warning once per iRacing
+/// session if it is running while iRacing is.
+fn check_pit_house(hwnd: HWND) {
+    let warn = with_tray(|t| {
+        if t.ticks % PIT_HOUSE_EVERY == 0 {
+            let running = pithouse::running();
+            if running != t.shared.pit_house.swap(running, Ordering::Relaxed) && running {
+                log::warn!("{}", pithouse::WARNING);
+            }
+        }
+        t.ticks = t.ticks.wrapping_add(1);
+        let iracing = t.shared.iracing.load(Ordering::Relaxed);
+        if !iracing {
+            t.pit_house_warned = false;
+            return false;
+        }
+        let warn = t.shared.pit_house.load(Ordering::Relaxed) && !t.pit_house_warned;
+        t.pit_house_warned |= warn;
+        warn
+    });
+    if warn == Some(true) {
+        balloon(
+            hwnd,
+            "Pit House is running",
+            "It can hold the wheel and use CPU while you drive. Right-click its tray icon and choose Exit.",
+        );
+    }
+}
+
+fn balloon(hwnd: HWND, title: &str, text: &str) {
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_WARNING,
+        ..Default::default()
+    };
+    for (dst, src) in nid
+        .szInfoTitle
+        .iter_mut()
+        .zip(title.encode_utf16().take(63))
+    {
+        *dst = src;
+    }
+    for (dst, src) in nid.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
+        *dst = src;
+    }
+    // SAFETY: nid is fully initialised for this call.
+    let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid) };
 }
 
 fn open_setup() {

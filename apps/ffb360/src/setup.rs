@@ -31,7 +31,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 use crate::appini::{self, Issue};
 use crate::config::Profile;
 use crate::shared::Shared;
-use crate::{profiles, timing, winutil};
+use crate::{profiles, startup, timing, winutil};
 
 // Control IDs.
 const ID_SAVE: i32 = 1; // IDOK
@@ -55,6 +55,7 @@ const ID_SPIN_LBL: i32 = 116;
 const ID_SPIN_CPU: i32 = 117;
 const ID_OPTIMISE: i32 = 118;
 const ID_ADJUST: i32 = 119;
+const ID_STARTUP: i32 = 120;
 
 // Messages from worker threads.
 const WM_TEST_DONE: u32 = WM_APP + 10;
@@ -320,6 +321,14 @@ fn build_controls(h: HWND) {
         ID_SAVE,
         (268, 510, 86, 28),
     );
+    control(
+        h,
+        w!("BUTTON"),
+        "Start ffb360 with Windows",
+        tab | BS_AUTOCHECKBOX,
+        ID_STARTUP,
+        (12, 514, 240, 20),
+    );
     button("Cancel", ID_CANCEL, (362, 510, 86, 28));
 
     send(h, ID_STRENGTH, TBM_SETRANGE, 1, STRENGTH_MAX as isize);
@@ -417,6 +426,9 @@ fn refresh_wheels() {
             enable(h, ID_LIMIT, false);
         }
         set_slider(h, ID_SPIN, config.spin_us as i32 / SPIN_STEP_US);
+        // Ticked by default on first setup; afterwards it shows the truth.
+        let start = startup::current().is_some() || config.wheels.is_empty();
+        send(h, ID_STARTUP, BM_SETCHECK, usize::from(start), 0);
     });
     load_profile();
     update_labels();
@@ -469,6 +481,9 @@ fn load_profile() {
         }
         if is_new {
             note.push("New wheel: press Test to check the direction before you save.".into());
+        }
+        if crate::pithouse::running() {
+            note.push(format!("{}.", crate::pithouse::WARNING));
         }
         note.push(
             "In iRacing untick \"Enable force feedback\", and fully exit Pit House (tray icon too) while driving."
@@ -595,6 +610,12 @@ fn on_save() {
         config.wheels.insert(profiles::key(&d), p.clone());
         config.spin_us = slider_pos(s.hwnd, ID_SPIN) as u64 * SPIN_STEP_US as u64;
         config.save(&s.config_path)?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        if send(s.hwnd, ID_STARTUP, BM_GETCHECK, 0, 0) == 1 {
+            startup::enable(&exe)?;
+        } else {
+            startup::disable()?;
+        }
         s.shared.set_config(config);
         s.shared.needs_setup.store(false, Ordering::SeqCst);
         log::info!(

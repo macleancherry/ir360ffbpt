@@ -86,6 +86,36 @@ fn reg_string(value: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..end]))
 }
 
+/// Message the tray window takes to open the setup window.
+pub const WM_OPEN_SETUP: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
+
+/// Hold the single-instance mutex for the life of the process. False if
+/// another copy already holds it.
+pub fn claim_single_instance() -> bool {
+    use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+    use windows::Win32::System::Threading::CreateMutexW;
+    // SAFETY: a named mutex; the handle is kept open until the process exits.
+    unsafe {
+        match CreateMutexW(None, false, w!("Local\\ffb360-single-instance")) {
+            // The handle is never closed, so the mutex lives until exit.
+            Ok(_handle) => GetLastError() != ERROR_ALREADY_EXISTS,
+            Err(_) => true,
+        }
+    }
+}
+
+/// Ask the running copy to show its setup window.
+pub fn signal_running_instance() {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, HWND_MESSAGE, PostMessageW};
+    // SAFETY: finds our own message-only tray window by class name.
+    unsafe {
+        if let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), None, w!("ffb360_tray"), PCWSTR::null()) {
+            let _ = PostMessageW(Some(h), WM_OPEN_SETUP, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
 /// e.g. "Windows 10 Pro 23H2 (build 22631)".
 pub fn windows_version() -> String {
     format!(

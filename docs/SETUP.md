@@ -37,7 +37,8 @@ you want to change base settings. Whatever is set on the base stays.
 
 Closing the window is not enough: Pit House keeps running in the system tray.
 Right-click its tray icon and choose Exit, or end it in Task Manager. The same
-applies to other manufacturers' apps.
+applies to other manufacturers' apps. If Pit House is running, ffb360's tray
+tooltip says so, and it pops up a reminder when an iRacing session starts.
 
 ffb360 does not replace Pit House. Keep it installed for firmware updates and
 base settings.
@@ -57,6 +58,7 @@ first time, the setup window opens:
 | Safety limit | Hard ceiling on output. |
 | Invert direction | Flip if the wheel pulls the wrong way. |
 | Test | Gentle pulse: left for half a second, then right. |
+| Start ffb360 with Windows | Ticked by default on first setup. Adds ffb360 to your startup apps (no admin rights needed); untick to remove it. |
 | Timing precision | Advanced: how long ffb360 busy-waits before each sample (0 to 300 µs, default 300). |
 | Optimise timing | Measures this PC and picks the lowest timing precision that keeps the same timing as 300 µs. |
 
