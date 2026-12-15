@@ -168,6 +168,8 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
             }
         }
 
+        win::pump_messages();
+
         // Sleep until the next deadline: timer (or new data), then spin.
         let deadline = stream.as_ref().and_then(|s| s.next_deadline());
         let now = clock::now();

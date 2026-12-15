@@ -15,9 +15,12 @@ otherwise drives at 60 Hz.
 - **Unfiltered signal.** The only processing is strength, peak torque scaling,
   optional invert and a safety ceiling. There are no added effects, filters
   or smoothing.
-- **Exact pass-through by default.** The wheel gets the torque iRacing
-  calculates, in real N·m, with nothing added or taken away. If you want it
-  stronger, softer or capped, tick **Adjust strength and safety limit**.
+- **Exact pass-through.** The wheel gets the torque iRacing calculates, in
+  real N·m, with nothing added or taken away. If you want it stronger,
+  softer or capped, tick **Adjust strength and safety limit**.
+- **Safe first drive.** A new wheel is capped at 25% until you've confirmed
+  on track that it pulls back towards the centre, and force always fades in
+  over a second when ffb360 takes the wheel.
 - **Guided setup.** A setup window opens on first run. Pick your wheel and base
   model, press Test to check direction, and save.
 - **Force drops to zero** when telemetry stops, when you leave the car, when

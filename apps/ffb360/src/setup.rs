@@ -56,6 +56,7 @@ const ID_SPIN_CPU: i32 = 117;
 const ID_OPTIMISE: i32 = 118;
 const ID_ADJUST: i32 = 119;
 const ID_STARTUP: i32 = 120;
+const ID_FIRST: i32 = 121;
 
 // Messages from worker threads.
 const WM_TEST_DONE: u32 = WM_APP + 10;
@@ -291,7 +292,15 @@ fn build_controls(h: HWND) {
         "Invert direction",
         tab | BS_AUTOCHECKBOX,
         ID_INVERT,
-        (120, 208, 200, 20),
+        (120, 208, 140, 20),
+    );
+    control(
+        h,
+        w!("BUTTON"),
+        "First drive: cap at 25%",
+        tab | BS_AUTOCHECKBOX,
+        ID_FIRST,
+        (270, 208, 180, 20),
     );
     label(h, "", ID_NOTE, (12, 234, 436, 54));
 
@@ -419,7 +428,9 @@ fn refresh_wheels() {
             );
         }
         send(h, ID_WHEEL, CB_SETCURSEL, 0, 0);
-        for id in [ID_MODEL, ID_PEAK, ID_ADJUST, ID_INVERT, ID_TEST, ID_SAVE] {
+        for id in [
+            ID_MODEL, ID_PEAK, ID_ADJUST, ID_INVERT, ID_FIRST, ID_TEST, ID_SAVE,
+        ] {
             enable(h, id, !none);
         }
         if none {
@@ -473,6 +484,7 @@ fn load_profile() {
         send(h, ID_ADJUST, BM_SETCHECK, usize::from(p.adjusting()), 0);
         show_adjust(s);
         send(h, ID_INVERT, BM_SETCHECK, usize::from(p.invert), 0);
+        send(h, ID_FIRST, BM_SETCHECK, usize::from(p.first_drive), 0);
 
         let mut note = Vec::new();
         if let Some(brand) = profiles::native_360_brand(&d) {
@@ -481,7 +493,11 @@ fn load_profile() {
             ));
         }
         if is_new {
-            note.push("New wheel: press Test to check the direction before you save.".into());
+            note.push(
+                "New wheel: press Test, then drive slowly with the 25% first-drive cap. \
+                 Untick it once the wheel pulls back towards the centre."
+                    .into(),
+            );
         }
         if crate::pithouse::running() {
             note.push(format!("{}.", crate::pithouse::WARNING));
@@ -587,6 +603,8 @@ fn read_profile(s: &Setup, d: &DeviceInfo) -> Result<Profile, String> {
         gain: s.kept.0 as f32 / 100.0,
         max_output: s.kept.1 as f32 / 100.0,
         invert: send(h, ID_INVERT, BM_GETCHECK, 0, 0) == 1,
+        first_drive: send(h, ID_FIRST, BM_GETCHECK, 0, 0) == 1,
+        test_version: crate::config::TEST_VERSION,
     })
 }
 
@@ -735,9 +753,12 @@ fn pulse(shared: &Shared, d: &DeviceInfo, p: &Profile) -> String {
         max_output: p.max_output.clamp(0.05, PULSE_MAX),
         ..p.scaling()
     };
-    let mut ok = out.set(scaling.apply(-PULSE_NM)).is_ok();
+    // In iRacing a positive SteeringWheelTorque_ST turns the wheel left
+    // (anticlockwise), so the left pulse is positive. Up to 0.3.0-beta.4
+    // this was backwards, which led to Invert being set wrong.
+    let mut ok = out.set(scaling.apply(PULSE_NM)).is_ok();
     std::thread::sleep(Duration::from_millis(500));
-    ok &= out.set(scaling.apply(PULSE_NM)).is_ok();
+    ok &= out.set(scaling.apply(-PULSE_NM)).is_ok();
     std::thread::sleep(Duration::from_millis(500));
     out.zero();
     if ok {
