@@ -157,6 +157,7 @@ fn create() -> Result<HWND, String> {
             lpszClassName: w!("ffb360_setup"),
             hbrBackground: HBRUSH((COLOR_BTNFACE.0 + 1) as usize as *mut _),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            hIcon: crate::icon::for_look(crate::icon::Look::Streaming, 32),
             ..Default::default()
         };
         RegisterClassW(&class); // fails harmlessly if already registered
