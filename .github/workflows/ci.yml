@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Check ffb360.exe size (max 1.5 MB)
+        shell: pwsh
+        run: |
+          $size = (Get-Item target/release/ffb360.exe).Length
+          Write-Host "ffb360.exe is $size bytes"
+          if ($size -gt 1.5MB) { Write-Error "ffb360.exe is over 1.5 MB"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffb360-${{ github.sha }}
+          retention-days: 14
+          path: |
+            target/release/ffb360.exe
+            target/release/ffb360-hid.exe

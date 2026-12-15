@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Set version from tag
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          (Get-Content Cargo.toml -Raw) -replace '(?m)^version = ".*"$', "version = `"$version`"" |
+            Set-Content Cargo.toml -NoNewline
+          Select-String -Path Cargo.toml -Pattern '^version = '
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "ffb360-v$env:VERSION-windows-x64"
+          $stage = "dist/$name"
+          New-Item -ItemType Directory -Force $stage, "$stage/docs" | Out-Null
+          Copy-Item target/release/ffb360.exe, target/release/ffb360-hid.exe, README.md, LICENSE $stage
+          Copy-Item docs/SETUP.md "$stage/docs/"
+          Copy-Item apps/ffb360/ffb360.toml $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
+          Push-Location dist
+          Get-ChildItem *.zip | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content SHA256SUMS.txt
+          Pop-Location
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
