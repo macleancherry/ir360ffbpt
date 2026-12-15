@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ffb360"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "irsdk",
  "log",
@@ -17,14 +17,14 @@ dependencies = [
 
 [[package]]
 name = "ffb360-hid"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "irsdk"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "windows",
 ]
@@ -37,7 +37,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "output"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "pacer",
  "windows",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "pacer"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 
 [[package]]
 name = "proc-macro2"

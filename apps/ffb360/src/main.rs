@@ -7,6 +7,7 @@
 mod appini;
 mod config;
 mod diagnostics;
+mod icon;
 mod logging;
 mod pithouse;
 mod profiles;

@@ -15,11 +15,11 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
-    GetCursorPos, GetMessageW, HICON, HWND_MESSAGE, IDI_APPLICATION, IDI_ERROR, IDI_INFORMATION,
-    IDI_SHIELD, IsDialogMessageW, LoadIconW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG,
-    PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer, TPM_BOTTOMALIGN,
-    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
-    WM_COMMAND, WM_CONTEXTMENU, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+    GetCursorPos, GetMessageW, HICON, HWND_MESSAGE, IsDialogMessageW, MF_GRAYED, MF_SEPARATOR,
+    MF_STRING, MSG, PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer,
+    TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER,
+    WNDCLASSW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -284,14 +284,7 @@ fn refresh(hwnd: HWND) {
 }
 
 fn icon(status: &Status) -> HICON {
-    let id = match status {
-        Status::WaitingForIracing => IDI_APPLICATION,
-        Status::Connected => IDI_INFORMATION,
-        Status::Streaming => IDI_SHIELD,
-        Status::Error(_) => IDI_ERROR,
-    };
-    // SAFETY: loading a stock system icon.
-    unsafe { LoadIconW(None, id) }.unwrap_or_default()
+    crate::icon::for_look(crate::icon::Look::of(status), crate::icon::small_size())
 }
 
 fn notify(

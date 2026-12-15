@@ -118,3 +118,7 @@ for comparison.
 - Open Pit House: within 5 s the tray tooltip says `Pit House is running`.
   Start an iRacing session with it open: a pop-up reminder appears once.
   Exit Pit House from its tray icon: the tooltip line goes away.
+- The tray icon is a grey ring while waiting, a blue wheel once iRacing is
+  running, green while streaming and a red "no" sign on an error (unplug the
+  wheel while on track to see it). Check it is clear on your taskbar at your
+  display scaling.

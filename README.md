@@ -74,6 +74,10 @@ see its state and CPU use. Right-click for **Set up wheel**,
 with Windows, untick **Start ffb360 with Windows** in the setup window or
 disable it in Task Manager's Startup apps tab.
 
+The tray icon shows the state at a glance:
+
+![Tray icons: grey ring while waiting for iRacing, blue wheel when connected, green wheel while streaming, red "no" sign on error](docs/images/tray-icons.png)
+
 `ffb360.log` next to the exe records a stats line every 10 seconds while
 driving. Run `ffb360 --console` to watch them live.
 
