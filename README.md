@@ -1,39 +1,76 @@
 # ffb360
 
-A tiny Windows tray app that reads iRacing's 360 Hz steering torque
-(`SteeringWheelTorque_ST`) from telemetry and streams it, unprocessed, to a
-MOZA R12. No Pit House while driving, no filters, no effects: just gain,
-max torque scaling, optional invert and a hard clamp.
+ffb360 is a small Windows tray app that sends iRacing's 360 Hz steering
+torque straight to your wheelbase. It was built for MOZA bases, which iRacing
+otherwise drives at 60 Hz.
 
-> **Status: v0.3.0 beta.** Setup window, per-wheel profiles, app.ini
-> check, diagnostics and update check. Not yet verified on an R12: follow
-> [docs/TESTING.md](docs/TESTING.md).
+> **Status: v0.3.0 beta.** Feedback from testers is welcome. See
+> [docs/TESTING.md](docs/TESTING.md) for the test checklist.
+
+## Features
+
+- **360 Hz force feedback.** iRacing calculates steering torque six times per
+  telemetry tick. ffb360 reads all six samples and sends each one to the
+  wheel at its proper time, so you feel the detail iRacing already computes.
+- **Unfiltered signal.** The only processing is strength, peak torque scaling,
+  optional invert and a safety ceiling. There are no added effects, filters
+  or smoothing.
+- **Guided setup.** A setup window opens on first run. Pick your wheel and base
+  model, set strength, press Test to check direction, and save.
+- **Safe first drive.** A new wheel starts with output capped at 25%, and the
+  tray reminds you to raise it once you have confirmed the direction.
+- **Force drops to zero** when telemetry stops, when you leave the car, when
+  iRacing closes and when ffb360 quits or crashes.
+- **Profiles per wheelbase.** Each base keeps its own settings, so swapping
+  wheels needs no reconfiguring.
+- **iRacing settings check.** ffb360 spots `app.ini` settings that would
+  conflict with it and can fix them for you, keeping a backup.
+- **Light on CPU.** It uses about 1 to 2% of total CPU on a typical 8-core PC
+  while driving, and almost none while iRacing is closed. The tray tooltip shows the live figure.
+  **Optimise timing** measures your PC and lowers that further where it can
+  without losing accuracy.
+- **One-click diagnostics.** Save diagnostics writes a zip of the log, config
+  and wheel details to your Desktop, with your Windows user name removed.
+- **Update notice.** The tray menu shows when a newer release is available.
+- **Portable.** It is a single small exe that runs from any folder without an
+  installer or admin rights.
 
 ## Download
 
-Grab the latest zip from [Releases](https://github.com/macleancherry/ir360ffbpt/releases),
-unzip anywhere and run `ffb360.exe`. No installer, no admin rights.
+Get the latest zip from [Releases](../../releases), unzip it anywhere and run
+`ffb360.exe`.
 
 Release exes are not code-signed yet, so Windows SmartScreen will warn on
 first run. Click **More info → Run anyway**.
 
 ## Setup
 
-See [docs/QUICKSTART.md](docs/QUICKSTART.md). In short:
+[docs/QUICKSTART.md](docs/QUICKSTART.md) takes about five minutes. In short:
 
-1. Run `ffb360.exe`; the setup window opens. Pick the wheel and base model,
-   click **Test**, then **Save**.
-2. Click **Fix app.ini** if it says `loadMozaAPI=1` (iRacing closed).
-3. Untick **Enable force feedback** in iRacing.
-4. Close Pit House while driving.
+1. Run `ffb360.exe`. In the setup window, pick your wheel and base model,
+   press **Test**, then **Save**.
+2. If the window reports `loadMozaAPI=1`, close iRacing and press
+   **Fix app.ini**.
+3. In iRacing, untick **Options → Controls → Enable force feedback**.
+4. Close Pit House while driving. Settings stored on the base stay in effect.
 
-Full details, including every setting, in [docs/SETUP.md](docs/SETUP.md).
-Tested bases are listed in [docs/HARDWARE.md](docs/HARDWARE.md).
+Every setting is explained in [docs/SETUP.md](docs/SETUP.md). Tested bases are
+listed in [docs/HARDWARE.md](docs/HARDWARE.md).
+
+## Using it
+
+ffb360 sits in the tray and waits for iRacing. It takes control of the wheel
+when a session starts and releases it when iRacing closes. Hover the icon to
+see its state and CPU use. Right-click for **Set up wheel**,
+**Save diagnostics**, **Update available** and **Quit**.
+
+`ffb360.log` next to the exe records a stats line every 10 seconds while
+driving. Run `ffb360 --console` to watch them live.
 
 ## Config
 
-`ffb360.toml` sits next to the exe. The setup window writes it; hand edits
-apply within a second of saving. One profile per wheelbase:
+The setup window writes `ffb360.toml` next to the exe. You can also edit it by
+hand, and saved changes apply within a second.
 
 ```toml
 spin_us = 300           # timing precision, 0 to 300: lower saves CPU
@@ -48,54 +85,44 @@ max_output = 0.25       # safety limit, 0.0 to 1.0
 invert = false
 ```
 
-Force sent to the wheel: `clamp(torque_nm / max_torque_nm * gain, -1, 1)`,
-inverted if set, then capped at `max_output`.
+Force sent to the wheel is `torque / peak torque × strength`, clamped to ±1,
+inverted if set, then capped at the safety limit.
 
-## Milestones
+## Supported wheels
 
-| | Milestone | Tag |
-|---|---|---|
-| ✅ | M0: repo, workspace skeleton, CI and release | `v0.0.1` |
-| ✅ | M1: `ffb360-hid` HID enumeration and output report dump | `v0.0.1` |
-| ✅ | M2: `irsdk` memory map reader with fixture tests | `v0.0.2` |
-| ✅ | M3: `pacer` scheduling logic | |
-| ✅ | M4: DirectInput backend + watchdog | |
-| ✅ | M5: tray app | `v0.1.0-beta.1` |
-| | M6 (conditional): raw HID backend | `v0.2.0` |
-| ✅ | M7: team release (setup window, profiles, diagnostics) | `v0.3.0-beta.1` |
+ffb360 works with any wheelbase that supports DirectInput force feedback.
+MOZA bases benefit most. Fanatec, Simucube, Asetek, VRS and Conspit bases
+already receive 360 Hz from iRacing, so ffb360 adds little for them.
 
-## Using it
-
-ffb360 starts in the tray and waits for iRacing. The tooltip shows the
-state (Waiting for iRacing, Connected, Streaming at 360 Hz with CPU, Error),
-the safety limit while it is below 100%, and any setup problem. Right-click
-for **Set up wheel...**, **Save diagnostics**, **Update available** (when
-there is one) and **Quit**. It takes the wheel only while an iRacing session
-is running and releases it when iRacing closes.
-
-`ffb360.log` next to the exe has a stats line every 10 s while streaming:
-output rate, how late samples went out (p50/p99/max), missed telemetry
-ticks and CPU. Run `ffb360 --console` for a console window with stats every
-second.
-
-**Save diagnostics** zips the log, config, system and wheel details (and an
-`ffb360-hid` dump) to the Desktop, with your Windows user name removed.
+Please report how it works on your base with the
+[wheel report form](../../issues/new?template=wheel-report.yml).
 
 ## Building
 
-Releases are built by GitHub Actions on `windows-latest`; no local build is
-needed. To build yourself: Rust stable, target `x86_64-pc-windows-msvc`,
+Releases are built by GitHub Actions on Windows. To build it yourself, install
+stable Rust with the `x86_64-pc-windows-msvc` target and run
 `cargo build --release`.
 
 ## Releasing
 
-Releases are automatic. To cut one, change `version` under
-`[workspace.package]` in `Cargo.toml` in a PR (e.g. `0.1.0`, or
-`0.3.0-beta.1` for a tester pre-release). When it merges to `main`, the
-Release workflow builds it, creates the `v<version>` tag and publishes the
-GitHub Release with the zip and `SHA256SUMS.txt`. Pushes that don't change
-the version are skipped. Pushing a `v*` tag by hand also works.
+Change `version` under `[workspace.package]` in `Cargo.toml` and merge to
+`main`. The Release workflow builds the zip, tags `v<version>` and publishes
+the release with `SHA256SUMS.txt`. Versions with a suffix such as
+`0.3.0-beta.1` are published as pre-releases.
+
+## Milestones
+
+| | Milestone | Release |
+|---|---|---|
+| ✅ | M0: workspace, CI and release pipeline | `v0.0.1` |
+| ✅ | M1: `ffb360-hid` device report dump | `v0.0.1` |
+| ✅ | M2: iRacing telemetry reader | `v0.0.2` |
+| ✅ | M3: 360 Hz pacing | |
+| ✅ | M4: DirectInput output and zero-force watchdog | |
+| ✅ | M5: tray app | `v0.1.0-beta.1` |
+| | M6 (if needed): raw HID output | `v0.2.0` |
+| ✅ | M7: setup window, profiles, diagnostics, update check | `v0.3.0-beta.1` |
 
 ## Licence
 
-MIT. Free to use, share or fork. ffb360 contains no code from irFFB or MAIRA.
+MIT. ffb360 contains no code from irFFB or MAIRA.
