@@ -5,8 +5,8 @@ A tiny Windows tray app that reads iRacing's 360 Hz steering torque
 MOZA R12. No Pit House while driving, no filters, no effects: just gain,
 max torque scaling, optional invert and a hard clamp.
 
-> **Status: v0.0.1 (M0).** Repo skeleton and CI only. The app does nothing
-> useful yet. See the milestones below.
+> **Status: M1.** `ffb360-hid` dumps HID force feedback report layouts.
+> The tray app does nothing useful yet. See the milestones below.
 
 ## Download
 
@@ -47,7 +47,7 @@ then capped at `max_output`.
 | | Milestone | Tag |
 |---|---|---|
 | ✅ | M0: repo, workspace skeleton, CI and release | `v0.0.1` |
-| | M1: `ffb360-hid` HID enumeration and output report dump | |
+| ✅ | M1: `ffb360-hid` HID enumeration and output report dump | |
 | | M2: `irsdk` memory map reader with fixture tests | |
 | | M3: `pacer` scheduling logic | |
 | | M4: DirectInput backend + watchdog | |
@@ -60,6 +60,15 @@ then capped at `max_output`.
 Releases are built by GitHub Actions on `windows-latest`; no local build is
 needed. To build yourself: Rust stable, target `x86_64-pc-windows-msvc`,
 `cargo build --release`.
+
+## Releasing
+
+Releases are automatic. To cut one, change `version` under
+`[workspace.package]` in `Cargo.toml` in a PR (e.g. `0.1.0`, or
+`0.3.0-beta.1` for a tester pre-release). When it merges to `main`, the
+Release workflow builds it, creates the `v<version>` tag and publishes the
+GitHub Release with the zip and `SHA256SUMS.txt`. Pushes that don't change
+the version are skipped. Pushing a `v*` tag by hand also works.
 
 ## Licence
 

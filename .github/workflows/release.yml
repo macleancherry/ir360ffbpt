@@ -1,11 +1,22 @@
 name: Release
 
+# Releases are cut automatically: when main's [workspace.package] version in
+# Cargo.toml has no GitHub Release yet, this builds it and creates the
+# v<version> tag and release. Bump the version in a PR; merging it releases.
+# Pushing a v* tag by hand still works and uses the tag's version.
+
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,29 +27,54 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Decide version
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          fi
+          tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $tag already exists; nothing to do."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Releasing $tag."
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.version.outputs.needed == 'true'
 
       - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.needed == 'true'
 
-      - name: Set version from tag
-        shell: pwsh
+      - name: Set version
+        if: steps.version.outputs.needed == 'true'
+        shell: bash
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
-          (Get-Content Cargo.toml -Raw) -replace '(?m)^version = ".*"$', "version = `"$version`"" |
-            Set-Content Cargo.toml -NoNewline
-          Select-String -Path Cargo.toml -Pattern '^version = '
-          "VERSION=$version" >> $env:GITHUB_ENV
+          sed -i "0,/^version = \".*\"$/s//version = \"${{ steps.version.outputs.version }}\"/" Cargo.toml
+          grep -m1 '^version = ' Cargo.toml
 
       - name: Test
+        if: steps.version.outputs.needed == 'true'
         run: cargo test --workspace
 
       - name: Build release
+        if: steps.version.outputs.needed == 'true'
         run: cargo build --release
 
       - name: Package
+        if: steps.version.outputs.needed == 'true'
         shell: pwsh
         run: |
-          $name = "ffb360-v$env:VERSION-windows-x64"
+          $name = "ffb360-${{ steps.version.outputs.tag }}-windows-x64"
           $stage = "dist/$name"
           New-Item -ItemType Directory -Force $stage, "$stage/docs" | Out-Null
           Copy-Item target/release/ffb360.exe, target/release/ffb360-hid.exe, README.md, LICENSE $stage
@@ -52,10 +88,14 @@ jobs:
           Pop-Location
           Get-Content dist/SHA256SUMS.txt
 
-      - uses: softprops/action-gh-release@v2
+      - name: Create tag and release
+        if: steps.version.outputs.needed == 'true'
+        uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: |
             dist/*.zip
             dist/SHA256SUMS.txt
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
