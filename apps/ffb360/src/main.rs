@@ -4,15 +4,23 @@
 // Off Windows only the tests use the app modules.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+mod appini;
 mod config;
+mod diagnostics;
 mod logging;
+mod profiles;
 mod shared;
 mod stats;
+mod timing;
+mod version;
+mod zip;
 
 #[cfg(windows)]
 mod clock;
 #[cfg(windows)]
 mod console;
+#[cfg(windows)]
+mod diag_win;
 #[cfg(windows)]
 mod dump;
 #[cfg(windows)]
@@ -20,9 +28,15 @@ mod output_thread;
 #[cfg(windows)]
 mod reader;
 #[cfg(windows)]
+mod setup;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
+mod update;
+#[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod winutil;
 
 const HELP: &str = "\
 ffb360: iRacing 360 Hz force feedback pass-through.
@@ -125,8 +139,13 @@ fn run_app(console_mode: bool) -> i32 {
     std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
     output::safety::install_panic_hook(&output::safety::GLOBAL);
 
+    let check_updates = config.check_updates;
     let shared = Arc::new(shared::Shared::new(config));
     console::quit_on_ctrl(shared.clone());
+    startup_checks(&shared);
+    if check_updates {
+        update::spawn_check(shared.clone());
+    }
     let wake = match win::Event::new() {
         Ok(e) => Arc::new(e),
         Err(e) => {
@@ -173,6 +192,32 @@ fn run_app(console_mode: bool) -> i32 {
     let _ = rd.join();
     log::info!("ffb360 stopped");
     0
+}
+
+/// TR1/TR5 at start: open setup for a wheel with no profile, and flag
+/// app.ini settings that would fight ffb360.
+#[cfg(windows)]
+fn startup_checks(shared: &shared::Shared) {
+    use std::sync::atomic::Ordering;
+
+    let devices = match output::DinputOutput::list() {
+        Ok(d) => d,
+        Err(e) => return log::warn!("cannot list wheels: {e}"),
+    };
+    let (config, _) = shared.config();
+    if !devices.is_empty() && devices.iter().all(|d| config.profile(d).is_none()) {
+        let d = &devices[0];
+        log::info!("{} [{}] is not set up yet", d.name, profiles::key(d));
+        shared.needs_setup.store(true, Ordering::SeqCst);
+    }
+    let Some(wheel) = devices.first() else { return };
+    let Some(ini) = winutil::app_ini().and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return;
+    };
+    if let Some(issue) = appini::check(&ini, wheel).first() {
+        log::warn!("app.ini: {}", issue.summary());
+        *shared.setup_issue.lock().unwrap() = Some(issue.summary());
+    }
 }
 
 #[cfg(not(windows))]

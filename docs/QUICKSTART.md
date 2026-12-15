@@ -1,0 +1,49 @@
+# Quick start
+
+Five minutes from download to driving. Full details are in
+[SETUP.md](SETUP.md).
+
+1. **Download** the latest zip from
+   [Releases](https://github.com/macleancherry/ir360ffbpt/releases), unzip it
+   anywhere and run `ffb360.exe`. Windows SmartScreen warns because the exe
+   is not code-signed yet: click **More info → Run anyway**.
+
+2. **Set up your wheel.** The setup window opens by itself the first time
+   (or right-click the tray icon → **Set up wheel...**).
+   - Pick your wheel and its **Base model**. For a base not in the list pick
+     **Other** and type its peak torque from the spec sheet.
+   - **Strength**: 100% passes iRacing's torque through as is. Higher is
+     stronger.
+   - **Safety limit** starts at 25% for the first drive. Raise it once you
+     know the direction is right.
+   - Click **Test**: the wheel turns gently left, then right. If it went right
+     first, tick **Invert direction** and test again.
+
+   <!-- Screenshot: setup window (TODO: capture on the sim PC) -->
+
+3. **Fix iRacing's settings.** If the window says `app.ini has
+   loadMozaAPI=1`, close iRacing and click **Fix app.ini** (a backup is saved
+   first). In iRacing, untick **Options → Controls → Enable force feedback**.
+
+4. **Close Pit House** while driving. Set the base up in Pit House first;
+   its settings stay on the base.
+
+5. **Save**, start iRacing and drive. Hover the tray icon to see
+   `Streaming at 360 Hz` and the CPU ffb360 is using.
+
+After a couple of laps, open setup again and raise **Safety limit** to 100%.
+
+## Timing precision (optional)
+
+ffb360 busy-waits up to 300 µs before each sample so it lands on time. That
+costs about 1% of total CPU on an 8-core PC (much less than Pit House). Click
+**Optimise timing** in the setup window to measure this PC and pick the
+lowest setting that keeps the same timing, then **Save**. You can raise it
+back up to 300 µs any time as long as you notice no performance issues.
+
+## Something wrong?
+
+Right-click the tray icon → **Save diagnostics**. It saves a zip to your
+Desktop with the log, config and wheel details (your Windows user name is
+removed). Attach it to a
+[wheel report](https://github.com/macleancherry/ir360ffbpt/issues/new?template=wheel-report.yml).

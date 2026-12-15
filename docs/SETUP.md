@@ -3,9 +3,20 @@
 ffb360 replaces iRacing's own force feedback output. iRacing must not drive
 the wheel at the same time, and Pit House must not hold the device.
 
+The short version is in [QUICKSTART.md](QUICKSTART.md).
+
 ## 1. Turn off iRacing's MOZA 360 Hz API
 
-1. Close iRacing.
+ffb360 checks this on start: the tray tooltip and the setup window say
+`app.ini has loadMozaAPI=1` if it needs changing.
+
+**Easy way:** close iRacing, open the setup window (tray → **Set up
+wheel...**) and click **Fix app.ini**. It saves a backup next to the file
+(`app.ini.ffb360-backup-<date>`) and then sets `loadMozaAPI=0`.
+
+**By hand:**
+
+1. Close iRacing (it rewrites app.ini when it exits).
 2. Open `Documents\iRacing\app.ini` in Notepad.
 3. Find `loadMozaAPI` and set it to `0`:
 
@@ -24,15 +35,61 @@ In iRacing, open **Options → Controls** and untick **Enable force feedback**.
 Set up your base in Pit House first, then close it. Open it again only when
 you want to change base settings. Whatever is set on the base stays.
 
-## 4. Run ffb360
+## 4. Run ffb360 and set up the wheel
 
-Unzip the release anywhere and run `ffb360.exe`. It starts in the tray and
-attaches when iRacing starts. Edit `ffb360.toml` next to the exe to change
-strength or direction; saved changes apply within a second.
+Unzip the release anywhere and run `ffb360.exe`. It starts in the tray. The
+first time, the setup window opens:
 
-**First time:** set `max_output = 0.2` in `ffb360.toml` before driving, check
-the wheel pulls the right way (flip `invert` if not), then raise it.
+| Setting | What it does |
+|---|---|
+| Wheel | The force feedback device to drive. Each base gets its own profile, keyed by USB VID:PID. |
+| Base model | Fills in peak torque for known bases. **Other** lets you type it. |
+| Peak torque | The base's peak torque from its spec sheet; iRacing torque at this value is 100% output. Not a strength control. |
+| Strength | Multiplies iRacing's torque. 100% passes it through as is; higher is stronger. |
+| Safety limit | Hard ceiling on output. Starts at 25% for a new wheel; raise it after a test drive. |
+| Invert direction | Flip if the wheel pulls the wrong way. |
+| Test | Gentle pulse: left for half a second, then right. |
+| Timing precision | Advanced: how long ffb360 busy-waits before each sample (0 to 300 µs, default 300). |
+| Optimise timing | Measures this PC and picks the lowest timing precision that keeps the same timing as 300 µs. |
+
+**Save** writes `ffb360.toml` next to the exe; changes apply straight away.
+While the setup window is open ffb360 lets go of the wheel so **Test** can
+use it.
+
+### CPU
+
+At 300 µs ffb360 uses about 11% of one CPU core while driving, which is
+about 1% of the total in Task Manager on an 8-core PC. The tray tooltip shows
+the live figure in Task Manager terms. **Optimise timing** usually finds a
+lower setting with the same timing. You can raise it back to 300 µs as long
+as you notice no performance issues.
+
+## Editing ffb360.toml by hand
+
+Everything in the setup window is in `ffb360.toml`, with comments. Saved
+edits apply within a second. Profiles look like this:
+
+```toml
+[wheels."346E:0006"]
+name = "MOZA R12"
+model = "MOZA R12"
+max_torque_nm = 12.0    # base's peak torque (maps to 100%)
+gain = 1.0              # strength: 1.0 = 100%, higher = stronger
+max_output = 0.25       # safety limit, 0.0 to 1.0
+invert = false
+```
+
+v0.1 settings (`gain`, `device`, `max_torque_nm` and so on at the top of the
+file) are ignored from v0.3 with a warning in the log: run the setup window
+once to make a profile.
+
+## Updates
+
+On start ffb360 asks GitHub for a newer release (no other data is sent).
+If there is one, the tray menu shows **Update available**. Set
+`check_updates = false` to turn this off.
 
 ## Going back to native
 
-Set `loadMozaAPI=1`, tick **Enable force feedback** again and quit ffb360.
+Set `loadMozaAPI=1` (or restore the backup), tick **Enable force feedback**
+again and quit ffb360.

@@ -78,7 +78,7 @@ jobs:
           $stage = "dist/$name"
           New-Item -ItemType Directory -Force $stage, "$stage/docs" | Out-Null
           Copy-Item target/release/ffb360.exe, target/release/ffb360-hid.exe, README.md, LICENSE $stage
-          Copy-Item docs/SETUP.md "$stage/docs/"
+          Copy-Item docs/QUICKSTART.md, docs/SETUP.md, docs/HARDWARE.md "$stage/docs/"
           Copy-Item apps/ffb360/ffb360.toml $stage
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
           Push-Location dist
@@ -87,6 +87,13 @@ jobs:
           } | Set-Content SHA256SUMS.txt
           Pop-Location
           Get-Content dist/SHA256SUMS.txt
+
+      - name: Release notes
+        if: steps.version.outputs.needed == 'true'
+        shell: bash
+        run: |
+          notes="docs/releases/${{ steps.version.outputs.tag }}.md"
+          if [ -f "$notes" ]; then cp "$notes" dist/NOTES.md; else : > dist/NOTES.md; fi
 
       - name: Create tag and release
         if: steps.version.outputs.needed == 'true'
@@ -97,5 +104,6 @@ jobs:
           files: |
             dist/*.zip
             dist/SHA256SUMS.txt
+          body_path: dist/NOTES.md
           generate_release_notes: true
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}

@@ -1,7 +1,9 @@
-//! State shared between the reader, output and tray threads.
+//! State shared between the reader, output, tray and setup threads.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use output::DeviceInfo;
 
 use crate::config::Config;
 
@@ -32,11 +34,24 @@ pub struct Shared {
     pub streaming: AtomicBool,
     /// The output thread has exited and zeroed the wheel.
     pub output_done: AtomicBool,
+    /// An attached wheel has no profile: the setup window should open.
+    pub needs_setup: AtomicBool,
+    /// The setup window is open: release the wheel so Test can use it.
+    pub hold_off: AtomicBool,
+    /// The output thread currently has the wheel acquired.
+    pub wheel_held: AtomicBool,
     pub missed_ticks: AtomicU64,
-    /// Output rate from the last stats window, in centi-Hz.
     rate_centihz: AtomicU64,
+    /// Process CPU as Task Manager shows it (share of all cores), ×100.
+    cpu_centipct: AtomicU64,
     error: Mutex<Option<String>>,
     pub last_error: Mutex<Option<String>>,
+    /// The wheel in use and its safety limit.
+    pub active: Mutex<Option<(DeviceInfo, f32)>>,
+    /// app.ini problem found at start (TR5).
+    pub setup_issue: Mutex<Option<String>>,
+    /// Newer release tag, if the update check found one (TR7).
+    pub update: Mutex<Option<String>>,
     config: Mutex<Config>,
     config_gen: AtomicU64,
 }
@@ -87,6 +102,15 @@ impl Shared {
         self.rate_centihz.load(Ordering::Relaxed) as f64 / 100.0
     }
 
+    pub fn set_cpu(&self, task_manager_pct: f64) {
+        self.cpu_centipct
+            .store((task_manager_pct * 100.0).round() as u64, Ordering::Relaxed);
+    }
+
+    pub fn cpu(&self) -> f64 {
+        self.cpu_centipct.load(Ordering::Relaxed) as f64 / 100.0
+    }
+
     pub fn config(&self) -> (Config, u64) {
         let c = self.config.lock().unwrap().clone();
         (c, self.config_gen.load(Ordering::SeqCst))
@@ -101,18 +125,40 @@ impl Shared {
         self.config_gen.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// Tray tooltip: version, state, rate while streaming, last error.
+    /// Tray tooltip, most important first, cut to the 127-character limit.
     pub fn tooltip(&self, version: &str) -> String {
         let status = self.status();
-        let mut t = format!("ffb360 v{version}\n{}", status.label());
-        if status == Status::Streaming {
-            t += &format!(" at {:.0} Hz", self.rate());
+        let mut lines = vec![format!("ffb360 v{version}")];
+        lines.push(match &status {
+            Status::Streaming => {
+                format!("Streaming at {:.0} Hz, CPU {:.1}%", self.rate(), self.cpu())
+            }
+            Status::Error(e) => format!("Error: {e}"),
+            s => s.label().to_string(),
+        });
+        if self.needs_setup.load(Ordering::Relaxed) {
+            lines.push("Wheel not set up: right-click > Set up wheel".into());
         }
-        if let Some(e) = self.last_error.lock().unwrap().as_ref() {
-            t += &format!("\nLast error: {e}");
+        if let Some(issue) = self.setup_issue.lock().unwrap().as_ref() {
+            lines.push(issue.clone());
         }
-        // Tray tooltips hold 127 UTF-16 units.
-        t.chars().take(127).collect()
+        if let Some((_, limit)) = self.active.lock().unwrap().as_ref() {
+            if *limit < 1.0 {
+                lines.push(format!(
+                    "Safety limit {:.0}%: raise it after a test drive",
+                    limit * 100.0
+                ));
+            }
+        }
+        if let Some(tag) = self.update.lock().unwrap().as_ref() {
+            lines.push(format!("Update available: {tag}"));
+        }
+        if !matches!(status, Status::Error(_)) {
+            if let Some(e) = self.last_error.lock().unwrap().as_ref() {
+                lines.push(format!("Last error: {e}"));
+            }
+        }
+        lines.join("\n").chars().take(127).collect()
     }
 }
 
@@ -135,28 +181,35 @@ mod tests {
     }
 
     #[test]
-    fn tooltip_shows_rate_and_last_error() {
+    fn tooltip_lines() {
         let s = Shared::default();
-        assert_eq!(s.tooltip("0.1.0"), "ffb360 v0.1.0\nWaiting for iRacing");
+        assert_eq!(s.tooltip("0.3.0"), "ffb360 v0.3.0\nWaiting for iRacing");
         s.streaming.store(true, Ordering::Relaxed);
         s.set_rate(359.6);
-        assert_eq!(s.tooltip("0.1.0"), "ffb360 v0.1.0\nStreaming at 360 Hz");
-        s.set_error(Some("wheel lost".into()));
-        s.set_error(None);
-        assert!(s.tooltip("0.1.0").ends_with("\nLast error: wheel lost"));
+        s.set_cpu(0.43);
+        let d = DeviceInfo {
+            name: "R12".into(),
+            vid: 1,
+            pid: 2,
+        };
+        *s.active.lock().unwrap() = Some((d, 0.25));
+        *s.update.lock().unwrap() = Some("v0.3.1".into());
+        assert_eq!(
+            s.tooltip("0.3.0"),
+            "ffb360 v0.3.0\nStreaming at 360 Hz, CPU 0.4%\nSafety limit 25%: raise it after a test drive\nUpdate available: v0.3.1"
+        );
         s.set_error(Some("x".repeat(300)));
-        assert_eq!(s.tooltip("0.1.0").chars().count(), 127);
+        assert_eq!(s.tooltip("0.3.0").chars().count(), 127);
     }
 
     #[test]
     fn config_generation_bumps() {
         let s = Shared::new(Config::default());
         let (_, g0) = s.config();
-        s.set_config(Config {
-            gain: 0.5,
-            ..Config::default()
-        });
+        let mut c = Config::default();
+        c.spin_us = 0;
+        s.set_config(c);
         let (c, g1) = s.config();
-        assert_eq!((c.gain, g1), (0.5, g0 + 1));
+        assert_eq!((c.spin_us, g1), (0, g0 + 1));
     }
 }
