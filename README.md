@@ -29,8 +29,8 @@ Before driving with ffb360 (full steps in [docs/SETUP.md](docs/SETUP.md)):
 `ffb360.toml` sits next to the exe and is written with defaults on first run:
 
 ```toml
-gain = 1.0              # multiplier on torque
-max_torque_nm = 12.0    # R12 peak torque
+gain = 1.0              # strength: higher = stronger (1.0 = 100%)
+max_torque_nm = 12.0    # base's peak torque; set once, not a strength control
 invert = false          # flip sign if the wheel pulls the wrong way
 max_output = 1.0        # hard ceiling, 0.0 to 1.0
 device = "MOZA R12"     # product name match, or "vid:pid"

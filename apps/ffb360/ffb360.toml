@@ -1,6 +1,6 @@
 # ffb360 config. Edit and save; gain and invert reload live.
-gain = 1.0              # multiplier on torque
-max_torque_nm = 12.0    # R12 peak torque
+gain = 1.0              # strength: higher = stronger (1.0 = 100%)
+max_torque_nm = 12.0    # base's peak torque; set once, not a strength control
 invert = false          # flip sign if the wheel pulls the wrong way
 max_output = 1.0        # hard ceiling, 0.0 to 1.0
 device = "MOZA R12"     # product name match, or "vid:pid"
