@@ -52,7 +52,8 @@ first run. Click **More info → Run anyway**.
 2. If the window reports `loadMozaAPI=1`, close iRacing and press
    **Fix app.ini**.
 3. In iRacing, untick **Options → Controls → Enable force feedback**.
-4. Close Pit House while driving. Settings stored on the base stay in effect.
+4. Fully close Pit House or your base's own app before driving, including its
+   tray icon. Settings stored on the base stay in effect.
 
 Every setting is explained in [docs/SETUP.md](docs/SETUP.md). Tested bases are
 listed in [docs/HARDWARE.md](docs/HARDWARE.md).
@@ -93,6 +94,18 @@ inverted if set, then capped at the safety limit.
 ffb360 works with any wheelbase that supports DirectInput force feedback.
 MOZA bases benefit most. Fanatec, Simucube, Asetek, VRS and Conspit bases
 already receive 360 Hz from iRacing, so ffb360 adds little for them.
+
+## Your base's own software
+
+ffb360 does not replace Pit House or your base manufacturer's app. Keep it
+installed for firmware updates and base settings such as rotation, damping
+and filters. Make your changes there, close it, then drive with ffb360. The
+base keeps those settings after the app is closed.
+
+Close it completely before driving. Many of these apps keep running in the
+system tray when you close their window, so right-click the tray icon and
+choose Exit, or end it in Task Manager. While running they can hold the
+wheel and use CPU in the background.
 
 Please report how it works on your base with the
 [wheel report form](../../issues/new?template=wheel-report.yml).

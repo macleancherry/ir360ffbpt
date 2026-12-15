@@ -458,7 +458,7 @@ fn load_profile() {
             );
         }
         note.push(
-            "In iRacing untick \"Enable force feedback\", and close Pit House while driving."
+            "In iRacing untick \"Enable force feedback\", and fully exit Pit House (tray icon too) while driving."
                 .into(),
         );
         set_text(h, ID_NOTE, &note.join("\n"));
