@@ -7,7 +7,7 @@ update rate. It was built for MOZA bases, which iRacing otherwise drives at
 60 Hz.
 
 > **Status: v0.3.0.** Reports from more wheelbases are welcome: use the
-> [wheel report form](../../issues/new?template=wheel-report.yml).
+> [wheel report form](https://github.com/macleancherry/ir360ffbpt/issues/new?template=wheel-report.yml).
 
 ## Features
 
@@ -136,7 +136,7 @@ choose Exit, or end it in Task Manager. While running they can hold the
 wheel and use CPU in the background.
 
 Please report how it works on your base with the
-[wheel report form](../../issues/new?template=wheel-report.yml).
+[wheel report form](https://github.com/macleancherry/ir360ffbpt/issues/new?template=wheel-report.yml).
 
 ## Building
 

@@ -9,7 +9,7 @@ MOZA API is on. Fanatec, Simucube, Asetek, VRS and Conspit bases already get
 
 | Base | Firmware | Backend | Rate achieved | Jitter p99 | Notes | Reported |
 |---|---|---|---|---|---|---|
-| MOZA R12 | | dinput | | | Untested on hardware yet | |
+| MOZA R12 | | dinput | 360 Hz | | Tested by the maintainer. Steady 360 Hz over DirectInput, raw HID not needed. About 1–2% of total CPU. | Dec 2026 |
 | MOZA R3 | | dinput | | | | |
 | MOZA R5 | | dinput | | | | |
 | MOZA R9 | | dinput | | | | |
