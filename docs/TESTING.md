@@ -55,7 +55,7 @@ numbers or device paths.
    **First drive: 25% strength** and **Follow iRacing's Strength
    automatically** ticked. Type iRacing's **Strength** N·m into **iRacing
    strength**.
-2. Click **Test**. The wheel should turn left, then right, gently. If it went
+2. Click **Test**. The wheel should nudge slightly left, then right. If it went
    right first, tick **Invert direction** and test again.
 3. Follow [SETUP.md](SETUP.md): **Fix app.ini** (iRacing closed), iRacing
    FFB off, Pit House closed. **Save**. (Saving a new wheel without pressing
