@@ -6,6 +6,9 @@ use crate::mem::Mem;
 pub const SAMPLES_PER_TICK: usize = 6;
 const TORQUE_VAR: &str = "SteeringWheelTorque_ST";
 const ON_TRACK_VAR: &str = "IsOnTrack";
+/// iRacing's Strength (Max force) slider in N·m. Optional: not every
+/// session or build may publish it.
+const MAX_FORCE_VAR: &str = "SteeringWheelMaxForceNm";
 const MAX_READ_TRIES: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +51,8 @@ pub struct Frame {
     /// Steering torque in N·m, oldest first, 1/360 s apart.
     pub torque: [f32; SAMPLES_PER_TICK],
     pub on_track: bool,
+    /// iRacing's Strength in N·m, if published.
+    pub max_force_nm: Option<f32>,
 }
 
 /// Variable locations for one session, parsed once on attach.
@@ -55,6 +60,7 @@ pub struct Frame {
 pub struct Session {
     torque: Var,
     on_track: Var,
+    max_force: Option<Var>,
     num_vars: i32,
     var_header_offset: i32,
     buf_len: i32,
@@ -79,9 +85,12 @@ impl Session {
                 return Err(Error::BadVar(name));
             }
         }
+        let max_force = find_var(mem, &h, MAX_FORCE_VAR)
+            .filter(|v| v.ty == VarType::Float && v.count >= 1 && v.offset + 4 <= row_len);
         Ok(Session {
             torque,
             on_track,
+            max_force,
             num_vars: h.num_vars,
             var_header_offset: h.var_header_offset,
             buf_len: h.buf_len,
@@ -105,11 +114,16 @@ impl Session {
 
             let mut t = [0u8; 4 * SAMPLES_PER_TICK];
             let mut on = [0u8; 1];
+            let mut mf = [0u8; 4];
             if !mem.read(row + self.torque.offset, &mut t)
                 || !mem.read(row + self.on_track.offset, &mut on)
             {
                 return Err(Error::Truncated);
             }
+            let max_force_nm = match self.max_force {
+                Some(v) if mem.read(row + v.offset, &mut mf) => Some(f32::from_le_bytes(mf)),
+                _ => None,
+            };
             if mem.read_i32(Header::tick_offset(i)) != Some(buf.tick_count) {
                 continue; // iRacing rewrote this buffer while we copied it
             }
@@ -121,6 +135,7 @@ impl Session {
                 tick: buf.tick_count,
                 torque,
                 on_track: on[0] != 0,
+                max_force_nm,
             });
         }
         Err(Error::Torn)
@@ -197,6 +212,18 @@ mod tests {
         assert_eq!(read_float(&img, "SteeringWheelMaxForceNm"), None);
         let img = ImageBuilder::new().status(0).build();
         assert_eq!(read_float(&img, "SteeringWheelTorque"), None);
+    }
+
+    #[test]
+    fn reads_max_force_when_published() {
+        let img = ImageBuilder::new().max_force(39.6).build();
+        let f = Session::attach(&img).unwrap().read_latest(&img).unwrap();
+        assert_eq!(f.max_force_nm, Some(39.6));
+        let f = Session::attach(&image())
+            .unwrap()
+            .read_latest(&image())
+            .unwrap();
+        assert_eq!(f.max_force_nm, None);
     }
 
     #[test]

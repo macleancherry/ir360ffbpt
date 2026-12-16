@@ -58,6 +58,7 @@ const ID_ADJUST: i32 = 119;
 const ID_STARTUP: i32 = 120;
 const ID_FIRST: i32 = 121;
 const ID_IRACING: i32 = 122;
+const ID_AUTO: i32 = 123;
 
 // Messages from worker threads.
 const WM_TEST_DONE: u32 = WM_APP + 10;
@@ -278,11 +279,14 @@ fn build_controls(h: HWND) {
         ID_IRACING,
         (120, 76, 60, 22),
     );
-    label(
+    label(h, "N·m", 0, (188, 79, 30, 20));
+    control(
         h,
-        "N·m: the figure beside Strength in iRacing",
-        0,
-        (188, 79, 260, 20),
+        w!("BUTTON"),
+        "Follow iRacing's Strength automatically",
+        tab | BS_AUTOCHECKBOX,
+        ID_AUTO,
+        (222, 77, 228, 20),
     );
 
     control(
@@ -445,7 +449,8 @@ fn refresh_wheels() {
         }
         send(h, ID_WHEEL, CB_SETCURSEL, 0, 0);
         for id in [
-            ID_MODEL, ID_PEAK, ID_IRACING, ID_ADJUST, ID_INVERT, ID_FIRST, ID_TEST, ID_SAVE,
+            ID_MODEL, ID_PEAK, ID_IRACING, ID_AUTO, ID_ADJUST, ID_INVERT, ID_FIRST, ID_TEST,
+            ID_SAVE,
         ] {
             enable(h, id, !none);
         }
@@ -493,6 +498,7 @@ fn load_profile() {
         set_text(h, ID_PEAK, &format!("{}", p.max_torque_nm));
         enable(h, ID_PEAK, profiles::preset(&p.model).is_none());
         set_text(h, ID_IRACING, &format!("{}", p.iracing_nm));
+        send(h, ID_AUTO, BM_SETCHECK, usize::from(p.auto_strength), 0);
         s.kept = (
             (p.gain * 100.0).round() as i32,
             (p.max_output * 100.0).round() as i32,
@@ -511,11 +517,15 @@ fn load_profile() {
         }
         if is_new {
             note.push(
-                "New wheel: copy iRacing's Strength, press Test, then drive slowly at 25% \
-                 first-drive strength. Untick it once the wheel pulls back towards the centre."
+                "New wheel: press Test, then drive slowly at 25% first-drive strength. \
+                 Untick it once the wheel pulls back towards the centre."
                     .into(),
             );
         }
+        note.push(match *s.shared.strength.lock().unwrap() {
+            Some((nm, true)) => format!("iRacing reports Strength {nm:.1} N·m: ffb360 is following it."),
+            _ => "Strength: if iRacing doesn't report it, ffb360 uses the N·m above (the figure beside Strength in iRacing).".into(),
+        });
         if std::env::current_exe().is_ok_and(|exe| startup::in_temp(&exe, &std::env::temp_dir())) {
             note.push(format!("{}.", startup::IN_TEMP));
         }
@@ -632,6 +642,7 @@ fn read_profile(s: &Setup, d: &DeviceInfo) -> Result<Profile, String> {
         model: model.into(),
         max_torque_nm: peak,
         iracing_nm,
+        auto_strength: send(h, ID_AUTO, BM_GETCHECK, 0, 0) == 1,
         adjust: Some(adjusting(h)),
         gain: s.kept.0 as f32 / 100.0,
         max_output: s.kept.1 as f32 / 100.0,

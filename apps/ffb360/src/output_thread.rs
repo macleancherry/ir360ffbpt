@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use output::{DeviceInfo, DinputOutput, Stream};
 
-use crate::config::Config;
+use crate::config::{Config, Profile, usable_strength};
 use crate::profiles;
 
 use crate::clock;
@@ -43,6 +43,9 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
     let mut last_open_err = String::new();
     let mut window = Window::new(clock::now());
     let mut cpu_mark = (clock::now(), win::process_cpu_time());
+    // iRacing's Strength from telemetry, if usable.
+    let mut live: Option<f32> = None;
+    let mut live_logged = false;
 
     while !shared.quitting() {
         // Messages from the reader.
@@ -52,14 +55,34 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                     arrival,
                     torque,
                     on_track,
+                    max_force_nm,
                 } => {
                     want_device = true;
+                    let now_live = usable_strength(max_force_nm);
+                    if now_live != live || !live_logged {
+                        live = now_live;
+                        live_logged = true;
+                        match live {
+                            Some(nm) => log::info!("iRacing reports Strength {nm} N·m"),
+                            None => log::info!(
+                                "iRacing Strength not in telemetry (raw {max_force_nm:?}); using setup value"
+                            ),
+                        }
+                        if let (Some(s), Some(p)) =
+                            (stream.as_mut(), active_profile(&config, &shared))
+                        {
+                            apply(s, &shared, &p, live);
+                        }
+                    }
                     if let Some(s) = stream.as_mut() {
                         s.on_frame(arrival, torque, on_track);
                     }
                 }
                 Msg::Disconnected => {
                     want_device = false;
+                    live = None;
+                    live_logged = false;
+                    *shared.strength.lock().unwrap() = None;
                     set_active(&shared, None, 1.0);
                     if let Some(mut s) = stream.take() {
                         let _ = s.stop(clock::now());
@@ -75,16 +98,9 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
             (config, cfg_gen) = shared.config();
             if let Some(s) = stream.as_mut() {
                 s.set_stale(config.stale());
-                let active = shared
-                    .active
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .map(|(d, _)| d.clone());
-                match active.as_ref().and_then(|d| config.profile(d)) {
+                match active_profile(&config, &shared) {
                     Some(p) => {
-                        s.set_scaling(p.scaling());
-                        set_active(&shared, active, p.limit());
+                        apply(s, &shared, &p, live);
                         log::info!("profile applied: {}", p.describe());
                     }
                     None => {
@@ -108,7 +124,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
         // Acquire the wheel while iRacing is running; retry every 2 s.
         let now = clock::now();
         if want_device && !hold_off && stream.is_none() && now >= next_retry {
-            match acquire(&config, &shared) {
+            match acquire(&config, &shared, live) {
                 Ok(s) => {
                     shared.set_error(None);
                     last_open_err.clear();
@@ -196,12 +212,34 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
     log::info!("output stopped, force zeroed");
 }
 
+/// The profile of the wheel in use.
+fn active_profile(config: &Config, shared: &Shared) -> Option<Profile> {
+    let active = shared.active.lock().unwrap();
+    active
+        .as_ref()
+        .and_then(|(d, _)| config.profile(d))
+        .cloned()
+}
+
+/// Scale with the profile and iRacing's Strength, and show it.
+fn apply(s: &mut Stream<DinputOutput>, shared: &Shared, p: &Profile, live: Option<f32>) {
+    s.set_scaling(p.scaling_with(live));
+    if let Some((_, limit)) = shared.active.lock().unwrap().as_mut() {
+        *limit = p.limit();
+    }
+    *shared.strength.lock().unwrap() = Some(p.strength_nm(live));
+}
+
 fn set_active(shared: &Shared, d: Option<DeviceInfo>, limit: f32) {
     *shared.active.lock().unwrap() = d.map(|d| (d, limit));
 }
 
 /// Open the first attached wheel that has a profile (TR2: keyed by VID:PID).
-fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, String> {
+fn acquire(
+    config: &Config,
+    shared: &Shared,
+    live: Option<f32>,
+) -> Result<Stream<DinputOutput>, String> {
     let mut devices = DinputOutput::list().map_err(|e| e.to_string())?;
     profiles::real_first(&mut devices);
     if devices.is_empty() {
@@ -217,7 +255,7 @@ fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, Str
     shared.needs_setup.store(false, Ordering::SeqCst);
     let mut s = Stream::new(
         DinputOutput::new(&profiles::key(d)),
-        p.scaling(),
+        p.scaling_with(live),
         config.stale(),
     );
     s.start().map_err(|e| e.to_string())?;
@@ -231,5 +269,6 @@ fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, Str
         log::info!("{brand} bases have native 360 Hz in iRacing; ffb360 adds little for them");
     }
     set_active(shared, Some(d.clone()), p.limit());
+    *shared.strength.lock().unwrap() = Some(p.strength_nm(live));
     Ok(s)
 }

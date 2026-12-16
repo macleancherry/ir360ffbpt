@@ -1,8 +1,10 @@
-# ffb360
+# iRacing 360 Force Feedback Pass Through (ir360ffbpt)
 
-ffb360 is a small Windows tray app that sends iRacing's 360 Hz steering
-torque straight to your wheelbase. It was built for MOZA bases, which iRacing
-otherwise drives at 60 Hz.
+A small Windows tray app (`ffb360.exe`) that passes iRacing's own force
+feedback through to your wheelbase at 360 Hz. The wheel gets the same torque
+and the same weight as iRacing's built-in force feedback, with six times the
+update rate. It was built for MOZA bases, which iRacing otherwise drives at
+60 Hz.
 
 > **Status: v0.3.0 beta.** Feedback from testers is welcome. See
 > [docs/TESTING.md](docs/TESTING.md) for the test checklist.
@@ -12,18 +14,19 @@ otherwise drives at 60 Hz.
 - **360 Hz force feedback.** iRacing calculates steering torque six times per
   telemetry tick. ffb360 reads all six samples and sends each one to the
   wheel at its proper time, so you feel the detail iRacing already computes.
-- **Unfiltered signal.** The only processing is iRacing's own strength
-  scaling, optional invert and an optional strength and safety ceiling. There are no added effects, filters
-  or smoothing.
-- **Exact pass-through.** Torque is scaled the way iRacing scales it when it
-  drives the wheel: divided by your iRacing **Strength** (N·m). Same weight,
-  same clipping point, nothing added or taken away. If you want it stronger,
-  softer or capped, tick **Adjust strength and safety limit**.
+- **Feels like iRacing.** Torque is scaled exactly as iRacing scales it:
+  divided by your iRacing **Strength** (N·m). Same weight, same clipping
+  point, nothing added or taken away.
+- **Follows your iRacing settings.** Strength is read live from iRacing, so
+  per-car values and the F9 auto button carry over without touching ffb360.
+- **Unfiltered signal.** No added effects, filters or smoothing. Optional
+  invert, plus an optional strength and safety limit under **Adjust strength
+  and safety limit**.
 - **Safe first drive.** A new wheel runs at 25% strength until you've confirmed
   on track that it pulls back towards the centre, and force always fades in
   over a second when ffb360 takes the wheel.
-- **Guided setup.** A setup window opens on first run. Pick your wheel and base
-  model, press Test to check direction, and save.
+- **Guided setup.** A setup window opens on first run. Pick your wheel, press
+  Test to check direction, and save.
 - **Force drops to zero** when telemetry stops, when you leave the car, when
   iRacing closes and when ffb360 quits or crashes.
 - **Profiles per wheelbase.** Each base keeps its own settings, so swapping
@@ -58,8 +61,9 @@ first run. Click **More info → Run anyway**.
 
 [docs/QUICKSTART.md](docs/QUICKSTART.md) takes about five minutes. In short:
 
-1. Run `ffb360.exe`. In the setup window, pick your wheel and base model,
-   press **Test**, then **Save**.
+1. Run `ffb360.exe`. In the setup window, pick your wheel, enter your iRacing
+   Strength (used if iRacing doesn't report it), press **Test**, then
+   **Save**.
 2. If the window reports `loadMozaAPI=1`, close iRacing and press
    **Fix app.ini**.
 3. In iRacing, untick **Options → Controls → Enable force feedback**.
@@ -99,16 +103,19 @@ name = "MOZA R12"
 model = "MOZA R12"
 max_torque_nm = 12.0    # base's peak torque, for reference
 iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
+auto_strength = true    # follow iRacing's Strength when telemetry has it
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0
 invert = false
 ```
 
-With `adjust = false`, force sent to the wheel is `torque / iracing_nm`,
+With `adjust = false`, force sent to the wheel is `torque / Strength`,
 clamped to ±1 and inverted if set: the same mapping iRacing uses with its own
 force feedback. With `adjust = true` it is also multiplied by strength and
 capped at the safety limit. `first_drive = true` multiplies by 0.25.
+Strength is iRacing's own value from telemetry when `auto_strength` is on and
+iRacing publishes it, otherwise `iracing_nm`.
 
 ## Supported wheels
 
