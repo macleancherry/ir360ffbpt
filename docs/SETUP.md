@@ -60,7 +60,7 @@ first time, the setup window opens:
 | Safety limit | Hard ceiling on output. |
 | Invert direction | Flip if the wheel pulls the wrong way. |
 | First drive: 25% strength | On for a new wheel. Scales everything to a quarter until you've confirmed on track that the wheel pulls back to the centre. Untick it after that. |
-| Test | Gentle pulse: left for half a second, then right. |
+| Test | A tiny 1% nudge, faded in and out: left, then right, over 1.6 seconds. If the wheel doesn't move at all, hold it very lightly or loosen damping and friction in your base's app. |
 | Start ffb360 with Windows | Ticked by default on first setup. Adds ffb360 to your startup apps (no admin rights needed); untick to remove it. |
 | Timing precision | Advanced: how long ffb360 busy-waits before each sample (0 to 300 µs, default 300). |
 | Optimise timing | Measures this PC and picks the lowest timing precision that keeps the same timing as 300 µs. |

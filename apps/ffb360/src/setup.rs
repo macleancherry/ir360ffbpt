@@ -76,9 +76,6 @@ const TBM_GETPOS: u32 = 0x0400;
 
 const STRENGTH_MAX: i32 = 200; // %
 const SPIN_STEP_US: i32 = 10;
-/// Gentle test pulse: 15% output, never more than 30%.
-const PULSE: f32 = 0.15;
-const PULSE_MAX: f32 = 0.3;
 
 struct Setup {
     hwnd: HWND,
@@ -798,15 +795,19 @@ fn pulse(shared: &Shared, d: &DeviceInfo, p: &Profile) -> String {
         gain: 1.0,
         max_torque_nm: 1.0,
         invert: p.invert,
-        max_output: p.max_output.clamp(0.05, PULSE_MAX),
+        max_output: profiles::PULSE_PEAK,
     };
     // In iRacing a positive SteeringWheelTorque_ST turns the wheel left
-    // (anticlockwise), so the left pulse is positive. Up to 0.3.0-beta.4
+    // (anticlockwise), so the pulse starts positive. Up to 0.3.0-beta.4
     // this was backwards, which led to Invert being set wrong.
-    let mut ok = out.set(scaling.apply(PULSE)).is_ok();
-    std::thread::sleep(Duration::from_millis(500));
-    ok &= out.set(scaling.apply(-PULSE)).is_ok();
-    std::thread::sleep(Duration::from_millis(500));
+    let start = Instant::now();
+    let mut ok = true;
+    while ok && start.elapsed() < profiles::PULSE_LEN {
+        ok = out
+            .set(scaling.apply(profiles::pulse_at(start.elapsed())))
+            .is_ok();
+        std::thread::sleep(Duration::from_millis(10));
+    }
     out.zero();
     if ok {
         "Done. If it turned right first, tick Invert direction and test again.".into()

@@ -18,7 +18,7 @@ Five minutes from download to driving. Full details are in
      the N·m figure next to **Strength** in iRacing's wheel force feedback
      settings into **iRacing strength** (for example 39.6): it's used if
      iRacing doesn't report it.
-   - Click **Test**: the wheel turns gently left, then right. If it went right
+   - Click **Test**: the wheel nudges slightly left, then right. If it went right
      first, tick **Invert direction** and test again.
    - Leave **First drive: 25% strength** ticked for your first drive.
    - Leave **Adjust strength and safety limit** unticked for exact

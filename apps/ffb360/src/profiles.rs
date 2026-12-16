@@ -95,6 +95,21 @@ pub fn native_360_brand(d: &DeviceInfo) -> Option<&'static str> {
     .map(|(_, brand)| brand)
 }
 
+/// Peak output of the Test pulse: 1%, a tiny nudge each way.
+pub const PULSE_PEAK: f32 = 0.01;
+/// Length of the whole Test pulse.
+pub const PULSE_LEN: std::time::Duration = std::time::Duration::from_millis(1600);
+
+/// The Test pulse at `t`: one smooth sine wave, left (positive) then right,
+/// starting and ending at zero so there is no jolt. Zero outside it.
+pub fn pulse_at(t: std::time::Duration) -> f32 {
+    if t >= PULSE_LEN {
+        return 0.0;
+    }
+    let phase = t.as_secs_f32() / PULSE_LEN.as_secs_f32();
+    PULSE_PEAK * (std::f32::consts::TAU * phase).sin()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +182,22 @@ mod tests {
         real_first(&mut list);
         assert_eq!(list, vec![r12.clone(), vjoy.clone()]);
         assert!(is_virtual(&vjoy) && !is_virtual(&r12));
+    }
+
+    #[test]
+    fn test_pulse_is_gentle_and_smooth() {
+        use std::time::Duration;
+        let ms = |m| pulse_at(Duration::from_millis(m));
+        assert_eq!(ms(0), 0.0);
+        assert!((ms(400) - PULSE_PEAK).abs() < 1e-6); // left first
+        assert!((ms(1200) + PULSE_PEAK).abs() < 1e-6); // then right
+        assert_eq!(ms(1600), 0.0);
+        let mut prev = 0.0;
+        for m in (0..=1600).step_by(10) {
+            let v = ms(m);
+            assert!(v.abs() <= PULSE_PEAK);
+            assert!((v - prev).abs() < 0.003, "jump at {m} ms");
+            prev = v;
+        }
     }
 }
