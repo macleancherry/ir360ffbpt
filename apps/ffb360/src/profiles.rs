@@ -95,8 +95,9 @@ pub fn native_360_brand(d: &DeviceInfo) -> Option<&'static str> {
     .map(|(_, brand)| brand)
 }
 
-/// Peak output of the Test pulse: 1%, a tiny nudge each way.
-pub const PULSE_PEAK: f32 = 0.01;
+/// Peak output of the Test pulse: 5%, a soft nudge each way. 1% did not
+/// get past a MOZA base's damping and friction.
+pub const PULSE_PEAK: f32 = 0.05;
 /// Length of the whole Test pulse.
 pub const PULSE_LEN: std::time::Duration = std::time::Duration::from_millis(1600);
 
