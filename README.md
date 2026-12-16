@@ -6,8 +6,8 @@ and the same weight as iRacing's built-in force feedback, with six times the
 update rate. It was built for MOZA bases, which iRacing otherwise drives at
 60 Hz.
 
-> **Status: v0.3.0 beta.** Feedback from testers is welcome. See
-> [docs/TESTING.md](docs/TESTING.md) for the test checklist.
+> **Status: v0.3.0.** Reports from more wheelbases are welcome: use the
+> [wheel report form](../../issues/new?template=wheel-report.yml).
 
 ## Features
 
@@ -162,8 +162,8 @@ published as pre-releases.
 | ✅ | M3: 360 Hz pacing | |
 | ✅ | M4: DirectInput output and zero-force watchdog | |
 | ✅ | M5: tray app | `v0.1.0-beta.1` |
-| | M6 (if needed): raw HID output | `v0.2.0` |
-| ✅ | M7: setup window, profiles, diagnostics, update check | `v0.3.0-beta.1` |
+| | M6 (if needed): raw HID output. Not needed so far: DirectInput holds a steady 360 Hz | |
+| ✅ | M7: setup window, profiles, diagnostics, update check | `v0.3.0` |
 
 ## Licence
 
