@@ -30,29 +30,36 @@ numbers or device paths.
 ## 1b. Telemetry check (from M2)
 
 1. Open a terminal in the unzipped folder and run
-   `ffb360 --dump-torque --capture r12-snapshot.bin`.
+   `.\ffb360.exe --dump-torque --capture r12-snapshot.bin` (PowerShell needs the `.\`).
 2. Start iRacing and get in the car. Each line shows the tick, `track` or
    `off`, and the 6 torque samples in N·m. Turn the wheel: the numbers
    should move smoothly and change sign with direction.
 3. Look for `missed` on any line; note how often it appears.
 4. Also try a replay and spectating; note what it prints (it should say
    the torque variable is missing, or keep showing `off`).
-5. Close iRacing: it should print that the session ended and wait again.
+5. Direction check (from v0.3.0-beta.7): quit ffb360 from the tray, turn
+   iRacing's own force feedback **on**, sit in the car and hold the wheel
+   turned right. iRacing pulls it back left; report whether the torque
+   numbers are positive or negative. The dump also prints
+   `SteeringWheelMaxForceNm` and `SteeringWheelPeakForceNm` when they
+   change: report both, with iRacing's force feedback on and off.
+6. Close iRacing: it should print that the session ended and wait again.
    Ctrl+C to quit.
-6. Attach `r12-snapshot.bin` to the GitHub issue for M2 fixtures. Session
+7. Attach `r12-snapshot.bin` to the GitHub issue for M2 fixtures. Session
    info (driver names) is zeroed before saving.
 
 ## 2. First drive (from v0.3.0)
 
 1. Delete any old `ffb360.toml`, run `ffb360.exe`. The setup window should
    open by itself with the R12 selected, **MOZA R12** / 12 N·m filled in and
-   **First drive: cap at 25%** ticked.
+   **First drive: 25% strength** ticked. Type iRacing's **Strength** N·m into
+   **iRacing strength**.
 2. Click **Test**. The wheel should turn left, then right, gently. If it went
    right first, tick **Invert direction** and test again.
 3. Follow [SETUP.md](SETUP.md): **Fix app.ini** (iRacing closed), iRacing
    FFB off, Pit House closed. **Save**. (Saving a new wheel without pressing
    Test should ask you to confirm.)
-4. Quit and run `ffb360 --console` so you can watch the log and stats.
+4. Quit and run `.\ffb360.exe --console` so you can watch the log and stats.
 5. Start iRacing and go on track. The console should show `wheel acquired`
    with the R12's name, then a stats line each second.
 6. Drive slowly. Let go of the wheel briefly on a straight: it must settle in
@@ -64,8 +71,9 @@ numbers or device paths.
 ## 3. Full strength
 
 Open setup, untick **First drive** (and leave **Adjust strength and safety
-limit** unticked for exact pass-through), Save, and drive 10 laps. Compare feel with native
-(`loadMozaAPI=1`) and MAIRA.
+limit** unticked for exact pass-through), Save, and drive 10 laps. With
+**iRacing strength** matching iRacing's Strength N·m, the weight should match
+iRacing's own force feedback. Compare feel with native and MAIRA.
 
 ## 4. Zero-force checks
 

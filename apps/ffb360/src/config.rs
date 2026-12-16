@@ -11,8 +11,11 @@ use serde::Deserialize;
 
 use crate::profiles;
 
-/// Output cap while `first_drive` is on.
+/// Strength while `first_drive` is on: a quarter of normal.
 pub const FIRST_DRIVE_LIMIT: f32 = 0.25;
+/// iRacing Strength used until the user enters theirs. Higher is weaker,
+/// so a guess on the high side is the safe one.
+pub const DEFAULT_IRACING_NM: f32 = 40.0;
 /// The Test button's direction convention. Version 1 (up to 0.3.0-beta.4)
 /// had it backwards, so Invert set from that test is the wrong way round.
 pub const TEST_VERSION: u32 = 2;
@@ -28,8 +31,11 @@ pub struct Profile {
     pub name: String,
     /// Preset model, or "Other".
     pub model: String,
-    /// The base's peak torque; maps to 100%.
+    /// The base's peak torque, for reference.
     pub max_torque_nm: f32,
+    /// iRacing's Strength (Max force) in N·m: this much torque is 100%
+    /// output, exactly as when iRacing drives the wheel itself.
+    pub iracing_nm: f32,
     /// Use `gain` and `max_output`. Off means exact pass-through. `None`
     /// only while parsing a file written before this setting existed.
     #[serde(default)]
@@ -52,6 +58,7 @@ impl Default for Profile {
             name: String::new(),
             model: profiles::OTHER.into(),
             max_torque_nm: profiles::UNKNOWN_PEAK_NM,
+            iracing_nm: DEFAULT_IRACING_NM,
             adjust: Some(false),
             gain: 1.0,
             max_output: 1.0,
@@ -83,30 +90,38 @@ impl Profile {
             .unwrap_or(self.gain != 1.0 || self.max_output != 1.0)
     }
 
-    /// Exact pass-through unless adjusting: iRacing's N·m mapped 1:1 onto
-    /// the base's range, nothing else.
+    /// Exact pass-through unless adjusting: torque / iRacing Strength, the
+    /// same mapping iRacing uses when it drives the wheel. First drive
+    /// scales everything to a quarter rather than clipping, so the feel is
+    /// the same, only weaker.
     pub fn scaling(&self) -> Scaling {
-        let (gain, mut max_output) = if self.adjusting() {
+        let (mut gain, max_output) = if self.adjusting() {
             (self.gain, self.max_output)
         } else {
             (1.0, 1.0)
         };
         if self.first_drive {
-            max_output = max_output.min(FIRST_DRIVE_LIMIT);
+            gain *= FIRST_DRIVE_LIMIT;
         }
         Scaling {
             gain,
-            max_torque_nm: self.max_torque_nm,
+            max_torque_nm: self.iracing_nm,
             invert: self.invert,
             max_output,
         }
+    }
+
+    /// Fraction of iRacing's own output, for the tooltip.
+    pub fn limit(&self) -> f32 {
+        let s = self.scaling();
+        s.gain.min(1.0).min(s.max_output)
     }
 
     /// For the log.
     pub fn describe(&self) -> String {
         let s = self.scaling();
         let mode = if self.first_drive {
-            format!("first drive (capped at {:.0}%)", s.max_output * 100.0)
+            format!("first drive ({:.0}% strength)", s.gain * 100.0)
         } else if self.adjusting() {
             format!(
                 "strength {:.0}%, limit {:.0}%",
@@ -117,8 +132,8 @@ impl Profile {
             "exact pass-through".into()
         };
         format!(
-            "{}, peak {} N·m, {mode}, invert {}",
-            self.model, self.max_torque_nm, self.invert
+            "{}, iRacing strength {} N·m, {mode}, invert {}",
+            self.model, self.iracing_nm, self.invert
         )
     }
 
@@ -130,7 +145,7 @@ impl Profile {
             self.test_version = TEST_VERSION;
             warn.push(format!(
                 "{key}: the Test button in 0.3.0-beta.4 and earlier showed the direction \
-                 backwards, so invert is now {} and output is capped at 25% for a first \
+                 backwards, so invert is now {} and output is at 25% strength for a first \
                  drive; check the direction on track, then untick First drive in setup",
                 self.invert
             ));
@@ -149,6 +164,13 @@ impl Profile {
                 self.max_torque_nm, d.max_torque_nm
             ));
             self.max_torque_nm = d.max_torque_nm;
+        }
+        if !self.iracing_nm.is_finite() || !(1.0..=200.0).contains(&self.iracing_nm) {
+            warn.push(format!(
+                "{key}: iracing_nm {} out of 1..200, using {}",
+                self.iracing_nm, d.iracing_nm
+            ));
+            self.iracing_nm = d.iracing_nm;
         }
         if !self.max_output.is_finite() || !(0.0..=1.0).contains(&self.max_output) {
             let fixed = if self.max_output.is_finite() {
@@ -291,7 +313,11 @@ impl Config {
             s += &format!("model = {}\n", quote(&p.model));
             s += &line(
                 format!("max_torque_nm = {:?}", p.max_torque_nm),
-                "base's peak torque (maps to 100%)",
+                "base's peak torque, for reference",
+            );
+            s += &line(
+                format!("iracing_nm = {:?}", p.iracing_nm),
+                "iRacing's Strength in N·m: this torque = 100% output",
             );
             s += &line(
                 format!("adjust = {}", p.adjusting()),
@@ -308,7 +334,7 @@ impl Config {
             s += &format!("invert = {}\n", p.invert);
             s += &line(
                 format!("first_drive = {}", p.first_drive),
-                "cap output at 25% until the direction is confirmed on track",
+                "25% strength until the direction is confirmed on track",
             );
             s += &format!("test_version = {}\n", p.test_version);
         }
@@ -408,17 +434,24 @@ mod tests {
         let mut p = Profile::new_for(&r12());
         assert_eq!((p.model.as_str(), p.max_torque_nm), ("MOZA R12", 12.0));
         assert!(!p.adjusting());
-        // A new wheel starts with the first-drive cap.
+        // Scaled like iRacing: torque / iRacing Strength, not base peak.
+        assert_eq!(p.iracing_nm, DEFAULT_IRACING_NM);
+        // A new wheel starts at a quarter strength, scaled, not clipped.
         assert!(p.first_drive);
-        assert_eq!(p.scaling().apply(30.0), FIRST_DRIVE_LIMIT);
+        assert_eq!(p.scaling().apply(20.0), 0.125);
+        assert_eq!(p.scaling().apply(40.0), FIRST_DRIVE_LIMIT);
+        assert_eq!(p.limit(), FIRST_DRIVE_LIMIT);
         p.first_drive = false;
+        assert_eq!(p.scaling().apply(20.0), 0.5);
+        assert_eq!(p.limit(), 1.0);
         // Stored strength and limit are ignored until adjust is on.
         p.gain = 0.5;
         p.max_output = 0.25;
-        assert_eq!(p.scaling().apply(6.0), 0.5);
-        assert_eq!(p.scaling().apply(30.0), 1.0);
+        assert_eq!(p.scaling().apply(20.0), 0.5);
+        assert_eq!(p.scaling().apply(80.0), 1.0);
         p.adjust = Some(true);
-        assert_eq!(p.scaling().apply(6.0), 0.25);
+        assert_eq!(p.scaling().apply(20.0), 0.25);
+        assert_eq!(p.scaling().apply(80.0), 0.25);
         let other = Profile::new_for(&DeviceInfo {
             name: "Mystery DD".into(),
             vid: 1,
@@ -451,7 +484,9 @@ mod tests {
         assert!(!p.invert);
         assert!(p.first_drive);
         assert_eq!(p.test_version, TEST_VERSION);
-        assert_eq!(p.scaling().apply(12.0), FIRST_DRIVE_LIMIT);
+        // Files from before iracing_nm existed get the safe default.
+        assert_eq!(p.iracing_nm, DEFAULT_IRACING_NM);
+        assert_eq!(p.scaling().apply(40.0), FIRST_DRIVE_LIMIT);
         assert_eq!(warn.len(), 1);
         // Saved and read back, it is not flipped a second time.
         let (again, warn) = Config::parse(&c.render()).unwrap();
@@ -480,16 +515,17 @@ mod tests {
     fn bad_values_are_fixed_with_warnings() {
         let text = "stale_ms = 5\nbackend = \"hid\"\nlog_level = \"loud\"\nspin_us = 99999\n\
                     [wheels.\"346E:0006\"]\ngain = -2.0\nmax_torque_nm = 0.0\nmax_output = 3.0\n\
-                    test_version = 2\n";
+                    iracing_nm = 0.0\ntest_version = 2\n";
         let (c, warn) = Config::parse(text).unwrap();
         let p = &c.wheels["346E:0006"];
         assert_eq!((p.gain, p.max_torque_nm, p.max_output), (1.0, 10.0, 1.0));
+        assert_eq!(p.iracing_nm, DEFAULT_IRACING_NM);
         assert_eq!((c.stale_ms, c.spin_us), (10, 2000));
         assert_eq!(
             (c.backend.as_str(), c.log_level.as_str()),
             ("dinput", "info")
         );
-        assert_eq!(warn.len(), 7);
+        assert_eq!(warn.len(), 8);
     }
 
     #[test]

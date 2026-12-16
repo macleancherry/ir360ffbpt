@@ -57,6 +57,7 @@ const ID_OPTIMISE: i32 = 118;
 const ID_ADJUST: i32 = 119;
 const ID_STARTUP: i32 = 120;
 const ID_FIRST: i32 = 121;
+const ID_IRACING: i32 = 122;
 
 // Messages from worker threads.
 const WM_TEST_DONE: u32 = WM_APP + 10;
@@ -74,8 +75,8 @@ const TBM_GETPOS: u32 = 0x0400;
 
 const STRENGTH_MAX: i32 = 200; // %
 const SPIN_STEP_US: i32 = 10;
-/// Gentle test pulse: about this much torque, capped at 30% output.
-const PULSE_NM: f32 = 2.0;
+/// Gentle test pulse: 15% output, never more than 30%.
+const PULSE: f32 = 0.15;
 const PULSE_MAX: f32 = 0.3;
 
 struct Setup {
@@ -256,19 +257,33 @@ fn build_controls(h: HWND) {
         "",
         tab | CBS_DROPDOWNLIST | WS_VSCROLL.0 as i32,
         ID_MODEL,
-        (120, 44, 250, 240),
+        (120, 44, 170, 240),
     );
-
-    label(h, "Peak torque", 0, (12, 79, 100, 20));
     control(
         h,
         w!("EDIT"),
         "",
         tab | ES_AUTOHSCROLL,
         ID_PEAK,
+        (298, 44, 50, 22),
+    );
+    label(h, "N·m peak", 0, (356, 47, 92, 20));
+
+    label(h, "iRacing strength", 0, (12, 79, 104, 20));
+    control(
+        h,
+        w!("EDIT"),
+        "",
+        tab | ES_AUTOHSCROLL,
+        ID_IRACING,
         (120, 76, 60, 22),
     );
-    label(h, "N·m (from the base's spec sheet)", 0, (188, 79, 260, 20));
+    label(
+        h,
+        "N·m: the figure beside Strength in iRacing",
+        0,
+        (188, 79, 260, 20),
+    );
 
     control(
         h,
@@ -297,7 +312,7 @@ fn build_controls(h: HWND) {
     control(
         h,
         w!("BUTTON"),
-        "First drive: cap at 25%",
+        "First drive: 25% strength",
         tab | BS_AUTOCHECKBOX,
         ID_FIRST,
         (270, 208, 180, 20),
@@ -430,7 +445,7 @@ fn refresh_wheels() {
         }
         send(h, ID_WHEEL, CB_SETCURSEL, 0, 0);
         for id in [
-            ID_MODEL, ID_PEAK, ID_ADJUST, ID_INVERT, ID_FIRST, ID_TEST, ID_SAVE,
+            ID_MODEL, ID_PEAK, ID_IRACING, ID_ADJUST, ID_INVERT, ID_FIRST, ID_TEST, ID_SAVE,
         ] {
             enable(h, id, !none);
         }
@@ -477,6 +492,7 @@ fn load_profile() {
         send(h, ID_MODEL, CB_SETCURSEL, model, 0);
         set_text(h, ID_PEAK, &format!("{}", p.max_torque_nm));
         enable(h, ID_PEAK, profiles::preset(&p.model).is_none());
+        set_text(h, ID_IRACING, &format!("{}", p.iracing_nm));
         s.kept = (
             (p.gain * 100.0).round() as i32,
             (p.max_output * 100.0).round() as i32,
@@ -495,8 +511,8 @@ fn load_profile() {
         }
         if is_new {
             note.push(
-                "New wheel: press Test, then drive slowly with the 25% first-drive cap. \
-                 Untick it once the wheel pulls back towards the centre."
+                "New wheel: copy iRacing's Strength, press Test, then drive slowly at 25% \
+                 first-drive strength. Untick it once the wheel pulls back towards the centre."
                     .into(),
             );
         }
@@ -599,10 +615,23 @@ fn read_profile(s: &Setup, d: &DeviceInfo) -> Result<Profile, String> {
     if !(0.5..=100.0).contains(&peak) {
         return Err("Peak torque should be between 0.5 and 100 N·m".into());
     }
+    let iracing_nm: f32 = text(h, ID_IRACING)
+        .trim()
+        .replace(',', ".")
+        .parse()
+        .map_err(|_| {
+            "Enter iRacing's Strength in N·m, e.g. 39.6 (Options > Controls > \
+             Wheel force feedback)"
+                .to_string()
+        })?;
+    if !(1.0..=200.0).contains(&iracing_nm) {
+        return Err("iRacing strength should be between 1 and 200 N·m".into());
+    }
     Ok(Profile {
         name: d.name.clone(),
         model: model.into(),
         max_torque_nm: peak,
+        iracing_nm,
         adjust: Some(adjusting(h)),
         gain: s.kept.0 as f32 / 100.0,
         max_output: s.kept.1 as f32 / 100.0,
@@ -752,19 +781,20 @@ fn pulse(shared: &Shared, d: &DeviceInfo, p: &Profile) -> String {
             "Test failed: {e}. Is another app (Pit House, iRacing FFB) holding the wheel?"
         );
     }
-    // Same scaling as streaming (so Invert is honoured identically), at
-    // full strength but gently capped.
+    // Same Scaling type as streaming, so Invert is honoured identically,
+    // but a fixed gentle output whatever the strength settings.
     let scaling = output::Scaling {
         gain: 1.0,
+        max_torque_nm: 1.0,
+        invert: p.invert,
         max_output: p.max_output.clamp(0.05, PULSE_MAX),
-        ..p.scaling()
     };
     // In iRacing a positive SteeringWheelTorque_ST turns the wheel left
     // (anticlockwise), so the left pulse is positive. Up to 0.3.0-beta.4
     // this was backwards, which led to Invert being set wrong.
-    let mut ok = out.set(scaling.apply(PULSE_NM)).is_ok();
+    let mut ok = out.set(scaling.apply(PULSE)).is_ok();
     std::thread::sleep(Duration::from_millis(500));
-    ok &= out.set(scaling.apply(-PULSE_NM)).is_ok();
+    ok &= out.set(scaling.apply(-PULSE)).is_ok();
     std::thread::sleep(Duration::from_millis(500));
     out.zero();
     if ok {

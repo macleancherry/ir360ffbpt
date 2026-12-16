@@ -52,12 +52,13 @@ first time, the setup window opens:
 |---|---|
 | Wheel | The force feedback device to drive. Each base gets its own profile, keyed by USB VID:PID. |
 | Base model | Fills in peak torque for known bases. **Other** lets you type it. |
-| Peak torque | The base's peak torque from its spec sheet; iRacing torque at this value is 100% output. Not a strength control. |
-| Adjust strength and safety limit | Off by default: exact pass-through, iRacing's N·m mapped one to one onto the base. Tick it to use the two settings below. |
+| Peak (N·m) | The base's peak torque from its spec sheet, for reference. |
+| iRacing strength | The N·m figure next to **Strength** in iRacing's wheel force feedback settings. Torque at this value is 100% output, exactly as when iRacing drives the wheel. Higher is weaker. Defaults to 40. |
+| Adjust strength and safety limit | Off by default: exact pass-through, scaled the same as iRacing's own force feedback. Tick it to use the two settings below. |
 | Strength | Multiplies iRacing's torque; higher is stronger. Useful if strong cars clip on your base. |
 | Safety limit | Hard ceiling on output. |
 | Invert direction | Flip if the wheel pulls the wrong way. |
-| First drive: cap at 25% | On for a new wheel. Caps output at 25% until you've confirmed on track that the wheel pulls back to the centre. Untick it after that. |
+| First drive: 25% strength | On for a new wheel. Scales everything to a quarter until you've confirmed on track that the wheel pulls back to the centre. Untick it after that. |
 | Test | Gentle pulse: left for half a second, then right. |
 | Start ffb360 with Windows | Ticked by default on first setup. Adds ffb360 to your startup apps (no admin rights needed); untick to remove it. |
 | Timing precision | Advanced: how long ffb360 busy-waits before each sample (0 to 300 µs, default 300). |
@@ -84,7 +85,8 @@ edits apply within a second. Profiles look like this:
 [wheels."346E:0006"]
 name = "MOZA R12"
 model = "MOZA R12"
-max_torque_nm = 12.0    # base's peak torque (maps to 100%)
+max_torque_nm = 12.0    # base's peak torque, for reference
+iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0
