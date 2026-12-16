@@ -32,6 +32,7 @@ pub struct ImageBuilder {
     extra_vars: usize,
     torque: bool,
     torque_count: usize,
+    max_force: Option<f32>,
     bufs: [(i32, [f32; 6], bool); MAX_BUFS],
 }
 
@@ -44,6 +45,7 @@ impl ImageBuilder {
             extra_vars: 0,
             torque: true,
             torque_count: 6,
+            max_force: None,
             bufs: [(1, [0.0; 6], true); MAX_BUFS],
         }
     }
@@ -69,6 +71,11 @@ impl ImageBuilder {
     }
     pub fn torque_count(mut self, n: usize) -> Self {
         self.torque_count = n;
+        self
+    }
+    /// Publish SteeringWheelMaxForceNm with this value in every buffer.
+    pub fn max_force(mut self, nm: f32) -> Self {
+        self.max_force = Some(nm);
         self
     }
     pub fn tick(mut self, t: i32) -> Self {
@@ -121,6 +128,13 @@ impl ImageBuilder {
             ty: 4,
             count: 1,
         });
+        if self.max_force.is_some() {
+            vars.push(VarDef {
+                name: "SteeringWheelMaxForceNm",
+                ty: 4,
+                count: 1,
+            });
+        }
 
         // Row layout: each var packed in order, 4-byte aligned.
         let mut offsets = Vec::new();
@@ -171,6 +185,10 @@ impl ImageBuilder {
                 }
             }
             img[row + offsets[on_idx]] = u8::from(*on);
+            if let Some(nm) = self.max_force {
+                let at = row + offsets[vars.len() - 1];
+                img[at..at + 4].copy_from_slice(&nm.to_le_bytes());
+            }
         }
         img
     }

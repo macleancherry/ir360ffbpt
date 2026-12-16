@@ -53,7 +53,8 @@ first time, the setup window opens:
 | Wheel | The force feedback device to drive. Each base gets its own profile, keyed by USB VID:PID. |
 | Base model | Fills in peak torque for known bases. **Other** lets you type it. |
 | Peak (N·m) | The base's peak torque from its spec sheet, for reference. |
-| iRacing strength | The N·m figure next to **Strength** in iRacing's wheel force feedback settings. Torque at this value is 100% output, exactly as when iRacing drives the wheel. Higher is weaker. Defaults to 40. |
+| iRacing strength | The N·m figure next to **Strength** in iRacing's wheel force feedback settings. Torque at this value is 100% output, exactly as when iRacing drives the wheel. Higher is weaker. Defaults to 40. Used when iRacing doesn't report its Strength. |
+| Follow iRacing's Strength automatically | On by default. Reads Strength from iRacing's telemetry, so per-car values and the F9 auto button carry over. The tray tooltip shows which Strength is in use and where it came from. |
 | Adjust strength and safety limit | Off by default: exact pass-through, scaled the same as iRacing's own force feedback. Tick it to use the two settings below. |
 | Strength | Multiplies iRacing's torque; higher is stronger. Useful if strong cars clip on your base. |
 | Safety limit | Hard ceiling on output. |
@@ -87,6 +88,7 @@ name = "MOZA R12"
 model = "MOZA R12"
 max_torque_nm = 12.0    # base's peak torque, for reference
 iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
+auto_strength = true    # follow iRacing's Strength when telemetry has it
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0

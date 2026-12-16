@@ -12,10 +12,12 @@ Five minutes from download to driving. Full details are in
    (or right-click the tray icon → **Set up wheel...**).
    - Pick your wheel and its **Base model**. For a base not in the list pick
      **Other** and type its peak torque from the spec sheet.
-   - Type your **iRacing strength**: the N·m figure next to **Strength** in
-     iRacing's wheel force feedback settings (for example 39.6). ffb360
-     scales torque exactly as iRacing does with that number, so the wheel
-     weighs the same as with iRacing's own force feedback.
+   - Leave **Follow iRacing's Strength automatically** ticked: ffb360 scales
+     torque exactly as iRacing does, using your iRacing **Strength**, so the
+     wheel weighs the same as with iRacing's own force feedback. Also type
+     the N·m figure next to **Strength** in iRacing's wheel force feedback
+     settings into **iRacing strength** (for example 39.6): it's used if
+     iRacing doesn't report it.
    - Click **Test**: the wheel turns gently left, then right. If it went right
      first, tick **Invert direction** and test again.
    - Leave **First drive: 25% strength** ticked for your first drive.

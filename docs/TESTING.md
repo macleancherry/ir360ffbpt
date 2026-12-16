@@ -52,8 +52,9 @@ numbers or device paths.
 
 1. Delete any old `ffb360.toml`, run `ffb360.exe`. The setup window should
    open by itself with the R12 selected, **MOZA R12** / 12 N·m filled in and
-   **First drive: 25% strength** ticked. Type iRacing's **Strength** N·m into
-   **iRacing strength**.
+   **First drive: 25% strength** and **Follow iRacing's Strength
+   automatically** ticked. Type iRacing's **Strength** N·m into **iRacing
+   strength**.
 2. Click **Test**. The wheel should turn left, then right, gently. If it went
    right first, tick **Invert direction** and test again.
 3. Follow [SETUP.md](SETUP.md): **Fix app.ini** (iRacing closed), iRacing
@@ -74,6 +75,13 @@ Open setup, untick **First drive** (and leave **Adjust strength and safety
 limit** unticked for exact pass-through), Save, and drive 10 laps. With
 **iRacing strength** matching iRacing's Strength N·m, the weight should match
 iRacing's own force feedback. Compare feel with native and MAIRA.
+
+Strength following (from v0.3.0-beta.8): on track, hover the tray icon. It
+should say `Strength 39.6 N·m from iRacing` (your value). Change Strength in
+iRacing's settings while in the car: the tooltip and the log line
+`iRacing reports Strength` should follow, and the wheel should get lighter
+or heavier to match. If it says `from setup`, iRacing isn't publishing it:
+report that.
 
 ## 4. Zero-force checks
 

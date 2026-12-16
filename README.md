@@ -16,7 +16,8 @@ otherwise drives at 60 Hz.
   scaling, optional invert and an optional strength and safety ceiling. There are no added effects, filters
   or smoothing.
 - **Exact pass-through.** Torque is scaled the way iRacing scales it when it
-  drives the wheel: divided by your iRacing **Strength** (N·m). Same weight,
+  drives the wheel: divided by your iRacing **Strength** (N·m), read live
+  from iRacing so per-car settings and the F9 auto button carry over. Same weight,
   same clipping point, nothing added or taken away. If you want it stronger,
   softer or capped, tick **Adjust strength and safety limit**.
 - **Safe first drive.** A new wheel runs at 25% strength until you've confirmed
@@ -99,16 +100,19 @@ name = "MOZA R12"
 model = "MOZA R12"
 max_torque_nm = 12.0    # base's peak torque, for reference
 iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
+auto_strength = true    # follow iRacing's Strength when telemetry has it
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0
 invert = false
 ```
 
-With `adjust = false`, force sent to the wheel is `torque / iracing_nm`,
+With `adjust = false`, force sent to the wheel is `torque / Strength`,
 clamped to ±1 and inverted if set: the same mapping iRacing uses with its own
 force feedback. With `adjust = true` it is also multiplied by strength and
 capped at the safety limit. `first_drive = true` multiplies by 0.25.
+Strength is iRacing's own value from telemetry when `auto_strength` is on and
+iRacing publishes it, otherwise `iracing_nm`.
 
 ## Supported wheels
 

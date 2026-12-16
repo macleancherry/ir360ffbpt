@@ -50,6 +50,8 @@ pub struct Shared {
     pub last_error: Mutex<Option<String>>,
     /// The wheel in use and its safety limit.
     pub active: Mutex<Option<(DeviceInfo, f32)>>,
+    /// iRacing Strength in use (N·m) and whether it came from telemetry.
+    pub strength: Mutex<Option<(f32, bool)>>,
     /// app.ini problem found at start (TR5).
     pub setup_issue: Mutex<Option<String>>,
     /// Newer release tag, if the update check found one (TR7).
@@ -151,6 +153,10 @@ impl Shared {
             if *limit < 1.0 {
                 lines.push(format!("Output limited to {:.0}%", limit * 100.0));
             }
+        }
+        if let Some((nm, live)) = *self.strength.lock().unwrap() {
+            let from = if live { "from iRacing" } else { "from setup" };
+            lines.push(format!("Strength {nm:.1} N·m {from}"));
         }
         if let Some(tag) = self.update.lock().unwrap().as_ref() {
             lines.push(format!("Update available: {tag}"));

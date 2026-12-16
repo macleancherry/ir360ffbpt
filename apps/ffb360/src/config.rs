@@ -16,6 +16,13 @@ pub const FIRST_DRIVE_LIMIT: f32 = 0.25;
 /// iRacing Strength used until the user enters theirs. Higher is weaker,
 /// so a guess on the high side is the safe one.
 pub const DEFAULT_IRACING_NM: f32 = 40.0;
+/// Plausible iRacing Strength values; anything else is ignored.
+pub const STRENGTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=200.0;
+
+/// A Strength value from telemetry, if it is usable.
+pub fn usable_strength(nm: Option<f32>) -> Option<f32> {
+    nm.filter(|v| v.is_finite() && STRENGTH_RANGE.contains(v))
+}
 /// The Test button's direction convention. Version 1 (up to 0.3.0-beta.4)
 /// had it backwards, so Invert set from that test is the wrong way round.
 pub const TEST_VERSION: u32 = 2;
@@ -36,6 +43,10 @@ pub struct Profile {
     /// iRacing's Strength (Max force) in N·m: this much torque is 100%
     /// output, exactly as when iRacing drives the wheel itself.
     pub iracing_nm: f32,
+    /// Follow iRacing's Strength from telemetry when it is published, so
+    /// per-car changes and the F9 auto button carry over. `iracing_nm` is
+    /// the fallback.
+    pub auto_strength: bool,
     /// Use `gain` and `max_output`. Off means exact pass-through. `None`
     /// only while parsing a file written before this setting existed.
     #[serde(default)]
@@ -59,6 +70,7 @@ impl Default for Profile {
             model: profiles::OTHER.into(),
             max_torque_nm: profiles::UNKNOWN_PEAK_NM,
             iracing_nm: DEFAULT_IRACING_NM,
+            auto_strength: true,
             adjust: Some(false),
             gain: 1.0,
             max_output: 1.0,
@@ -95,6 +107,19 @@ impl Profile {
     /// scales everything to a quarter rather than clipping, so the feel is
     /// the same, only weaker.
     pub fn scaling(&self) -> Scaling {
+        self.scaling_with(None)
+    }
+
+    /// The Strength in use and whether it came from iRacing.
+    pub fn strength_nm(&self, live: Option<f32>) -> (f32, bool) {
+        match usable_strength(live) {
+            Some(nm) if self.auto_strength => (nm, true),
+            _ => (self.iracing_nm, false),
+        }
+    }
+
+    /// [`Profile::scaling`] with iRacing's live Strength, if any.
+    pub fn scaling_with(&self, live: Option<f32>) -> Scaling {
         let (mut gain, max_output) = if self.adjusting() {
             (self.gain, self.max_output)
         } else {
@@ -105,7 +130,7 @@ impl Profile {
         }
         Scaling {
             gain,
-            max_torque_nm: self.iracing_nm,
+            max_torque_nm: self.strength_nm(live).0,
             invert: self.invert,
             max_output,
         }
@@ -132,8 +157,15 @@ impl Profile {
             "exact pass-through".into()
         };
         format!(
-            "{}, iRacing strength {} N·m, {mode}, invert {}",
-            self.model, self.iracing_nm, self.invert
+            "{}, iRacing strength {} N·m{}, {mode}, invert {}",
+            self.model,
+            self.iracing_nm,
+            if self.auto_strength {
+                " (or iRacing's own when published)"
+            } else {
+                ""
+            },
+            self.invert
         )
     }
 
@@ -165,7 +197,7 @@ impl Profile {
             ));
             self.max_torque_nm = d.max_torque_nm;
         }
-        if !self.iracing_nm.is_finite() || !(1.0..=200.0).contains(&self.iracing_nm) {
+        if usable_strength(Some(self.iracing_nm)).is_none() {
             warn.push(format!(
                 "{key}: iracing_nm {} out of 1..200, using {}",
                 self.iracing_nm, d.iracing_nm
@@ -320,6 +352,10 @@ impl Config {
                 "iRacing's Strength in N·m: this torque = 100% output",
             );
             s += &line(
+                format!("auto_strength = {}", p.auto_strength),
+                "follow iRacing's Strength when telemetry has it",
+            );
+            s += &line(
                 format!("adjust = {}", p.adjusting()),
                 "false: exact pass-through (gain and max_output unused)",
             );
@@ -444,6 +480,16 @@ mod tests {
         p.first_drive = false;
         assert_eq!(p.scaling().apply(20.0), 0.5);
         assert_eq!(p.limit(), 1.0);
+        // iRacing's own Strength wins when published and sensible.
+        assert!(p.auto_strength);
+        assert_eq!(p.strength_nm(Some(10.0)), (10.0, true));
+        assert_eq!(p.scaling_with(Some(10.0)).apply(5.0), 0.5);
+        for junk in [None, Some(0.0), Some(-5.0), Some(500.0), Some(f32::NAN)] {
+            assert_eq!(p.strength_nm(junk), (DEFAULT_IRACING_NM, false));
+        }
+        p.auto_strength = false;
+        assert_eq!(p.strength_nm(Some(10.0)), (DEFAULT_IRACING_NM, false));
+        p.auto_strength = true;
         // Stored strength and limit are ignored until adjust is on.
         p.gain = 0.5;
         p.max_output = 0.25;
