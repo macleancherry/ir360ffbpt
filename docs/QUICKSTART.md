@@ -12,9 +12,13 @@ Five minutes from download to driving. Full details are in
    (or right-click the tray icon → **Set up wheel...**).
    - Pick your wheel and its **Base model**. For a base not in the list pick
      **Other** and type its peak torque from the spec sheet.
+   - Type your **iRacing strength**: the N·m figure next to **Strength** in
+     iRacing's wheel force feedback settings (for example 39.6). ffb360
+     scales torque exactly as iRacing does with that number, so the wheel
+     weighs the same as with iRacing's own force feedback.
    - Click **Test**: the wheel turns gently left, then right. If it went right
      first, tick **Invert direction** and test again.
-   - Leave **First drive: cap at 25%** ticked for your first drive.
+   - Leave **First drive: 25% strength** ticked for your first drive.
    - Leave **Adjust strength and safety limit** unticked for exact
      pass-through. Tick it if you want to change **Strength** (higher is
      stronger) or cap output with **Safety limit**.
@@ -30,7 +34,7 @@ Five minutes from download to driving. Full details are in
    its settings stay on the base. Keep Pit House installed: you still need it
    for firmware updates and base settings.
 
-5. **First drive.** Drive slowly out of the pits with the 25% cap. Let go of
+5. **First drive.** Drive slowly out of the pits at 25% strength. Let go of
    the wheel briefly on a straight: it should settle in the centre. If it
    swings to one side or oscillates, stop, open setup and flip **Invert
    direction**. Once it's right, untick **First drive** and Save.

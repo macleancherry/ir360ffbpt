@@ -22,7 +22,7 @@ mod testing;
 
 pub use layout::{Header, Var, VarType};
 pub use mem::Mem;
-pub use reader::{Error, Frame, SAMPLES_PER_TICK, Session};
+pub use reader::{Error, Frame, SAMPLES_PER_TICK, Session, read_float};
 pub use ticks::{Tick, TickTracker};
 #[cfg(windows)]
 pub use win::Connection;

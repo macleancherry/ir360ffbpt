@@ -84,7 +84,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                 match active.as_ref().and_then(|d| config.profile(d)) {
                     Some(p) => {
                         s.set_scaling(p.scaling());
-                        set_active(&shared, active, p.scaling().max_output);
+                        set_active(&shared, active, p.limit());
                         log::info!("profile applied: {}", p.describe());
                     }
                     None => {
@@ -230,6 +230,6 @@ fn acquire(config: &Config, shared: &Shared) -> Result<Stream<DinputOutput>, Str
     if let Some(brand) = profiles::native_360_brand(d) {
         log::info!("{brand} bases have native 360 Hz in iRacing; ffb360 adds little for them");
     }
-    set_active(shared, Some(d.clone()), p.scaling().max_output);
+    set_active(shared, Some(d.clone()), p.limit());
     Ok(s)
 }

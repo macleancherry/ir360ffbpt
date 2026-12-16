@@ -127,6 +127,21 @@ impl Session {
     }
 }
 
+/// The newest value of a single-float variable, if iRacing publishes it.
+/// For diagnostics only: no torn-read check.
+pub fn read_float(mem: &(impl Mem + ?Sized), name: &str) -> Option<f32> {
+    let h = Header::read(mem)?;
+    check_header(&h).ok()?;
+    let v = find_var(mem, &h, name)?;
+    if v.ty != VarType::Float || v.count < 1 {
+        return None;
+    }
+    let row = usize::try_from(h.bufs[h.latest_buf()].buf_offset).ok()?;
+    let mut b = [0u8; 4];
+    mem.read(row + v.offset, &mut b)
+        .then(|| f32::from_le_bytes(b))
+}
+
 fn check_header(h: &Header) -> Result<(), Error> {
     if h.ver != SDK_VERSION {
         return Err(Error::UnsupportedVersion(h.ver));
@@ -172,6 +187,16 @@ mod tests {
             .build();
         let f = Session::attach(&img).unwrap().read_latest(&img).unwrap();
         assert_eq!((f.tick, f.torque, f.on_track), (12, T, true));
+    }
+
+    #[test]
+    fn reads_a_single_float_by_name() {
+        let img = image();
+        assert_eq!(read_float(&img, "SteeringWheelTorque"), Some(0.0));
+        assert_eq!(read_float(&img, "IsOnTrack"), None); // not a float
+        assert_eq!(read_float(&img, "SteeringWheelMaxForceNm"), None);
+        let img = ImageBuilder::new().status(0).build();
+        assert_eq!(read_float(&img, "SteeringWheelTorque"), None);
     }
 
     #[test]

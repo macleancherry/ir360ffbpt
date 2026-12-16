@@ -12,13 +12,14 @@ otherwise drives at 60 Hz.
 - **360 Hz force feedback.** iRacing calculates steering torque six times per
   telemetry tick. ffb360 reads all six samples and sends each one to the
   wheel at its proper time, so you feel the detail iRacing already computes.
-- **Unfiltered signal.** The only processing is strength, peak torque scaling,
-  optional invert and a safety ceiling. There are no added effects, filters
+- **Unfiltered signal.** The only processing is iRacing's own strength
+  scaling, optional invert and an optional strength and safety ceiling. There are no added effects, filters
   or smoothing.
-- **Exact pass-through.** The wheel gets the torque iRacing calculates, in
-  real N·m, with nothing added or taken away. If you want it stronger,
+- **Exact pass-through.** Torque is scaled the way iRacing scales it when it
+  drives the wheel: divided by your iRacing **Strength** (N·m). Same weight,
+  same clipping point, nothing added or taken away. If you want it stronger,
   softer or capped, tick **Adjust strength and safety limit**.
-- **Safe first drive.** A new wheel is capped at 25% until you've confirmed
+- **Safe first drive.** A new wheel runs at 25% strength until you've confirmed
   on track that it pulls back towards the centre, and force always fades in
   over a second when ffb360 takes the wheel.
 - **Guided setup.** A setup window opens on first run. Pick your wheel and base
@@ -82,7 +83,7 @@ The tray icon shows the state at a glance:
 ![Tray icons: grey ring while waiting for iRacing, blue wheel when connected, green wheel while streaming, red "no" sign on error](docs/images/tray-icons.png)
 
 `ffb360.log` next to the exe records a stats line every 10 seconds while
-driving. Run `ffb360 --console` to watch them live.
+driving. Run `.\ffb360.exe --console` (PowerShell, in the ffb360 folder) to watch them live.
 
 ## Config
 
@@ -96,17 +97,18 @@ check_updates = true    # check GitHub for a newer release on start
 [wheels."346E:0006"]
 name = "MOZA R12"
 model = "MOZA R12"
-max_torque_nm = 12.0    # base's peak torque (maps to 100%)
+max_torque_nm = 12.0    # base's peak torque, for reference
+iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0
 invert = false
 ```
 
-With `adjust = false`, force sent to the wheel is `torque / peak torque`,
-clamped to ±1 and inverted if set. That maps iRacing's N·m one to one onto the
-base. With `adjust = true` it is also multiplied by strength and capped at the
-safety limit.
+With `adjust = false`, force sent to the wheel is `torque / iracing_nm`,
+clamped to ±1 and inverted if set: the same mapping iRacing uses with its own
+force feedback. With `adjust = true` it is also multiplied by strength and
+capped at the safety limit. `first_drive = true` multiplies by 0.25.
 
 ## Supported wheels
 

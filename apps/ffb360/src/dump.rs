@@ -4,7 +4,11 @@ use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::Duration;
 
-use irsdk::{Connection, Error, Frame, Header, Mem, Session, Tick, TickTracker};
+use irsdk::{Connection, Error, Frame, Header, Mem, Session, Tick, TickTracker, read_float};
+
+/// iRacing's force feedback scaling, printed when it changes. iRacing may
+/// not fill these while its own force feedback is off.
+const SCALE_VARS: [&str; 2] = ["SteeringWheelMaxForceNm", "SteeringWheelPeakForceNm"];
 
 const RETRY: Duration = Duration::from_secs(1);
 const WAIT_MS: u32 = 200;
@@ -27,6 +31,7 @@ pub fn run(mut capture: Option<PathBuf>) {
 /// Stream until iRacing stops reporting a connected session.
 fn stream(conn: &Connection, capture: &mut Option<PathBuf>) {
     let mut ticks = TickTracker::default();
+    let mut scale: Vec<Option<Option<f32>>> = vec![None; SCALE_VARS.len()];
     let mut session: Option<Session> = None;
     let mut last_err: Option<Error> = None;
     let mut report = |e: Error| {
@@ -58,6 +63,7 @@ fn stream(conn: &Connection, capture: &mut Option<PathBuf>) {
             Ok(f) => match ticks.observe(f.tick) {
                 Tick::Duplicate => {}
                 Tick::Fresh { missed } => {
+                    print_scale(conn, &mut scale);
                     print_frame(&f, missed);
                     save_capture(conn, &f, capture);
                 }
@@ -66,6 +72,19 @@ fn stream(conn: &Connection, capture: &mut Option<PathBuf>) {
             Err(Error::NotConnected) => return,
             Err(Error::SessionChanged) => session = None,
             Err(e) => report(e),
+        }
+    }
+}
+
+fn print_scale(conn: &Connection, last: &mut [Option<Option<f32>>]) {
+    for (name, last) in SCALE_VARS.iter().zip(last.iter_mut()) {
+        let now = read_float(conn, name);
+        if Some(now) != *last {
+            match now {
+                Some(v) => println!("{name} = {v:.2} N·m"),
+                None => println!("{name} not available"),
+            }
+            *last = Some(now);
         }
     }
 }
