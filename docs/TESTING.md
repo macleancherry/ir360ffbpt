@@ -31,8 +31,10 @@ numbers or device paths.
 
 1. Open a terminal in the unzipped folder and run
    `.\ffb360.exe --dump-torque --capture r12-snapshot.bin` (PowerShell needs the `.\`).
-2. Start iRacing and get in the car. Each line shows the tick, `track` or
-   `off`, and the 6 torque samples in N·m. Turn the wheel: the numbers
+   From v0.3.3 everything it prints is also saved to `ffb360-dump.txt`
+   next to the exe: send that file rather than redirecting with `>`.
+2. Start iRacing and get in the car. Each line shows the time, the tick,
+   `track` or `off`, speed in km/h and the 6 torque samples in N·m. Turn the wheel: the numbers
    should move smoothly and change sign with direction.
 3. Look for `missed` on any line; note how often it appears.
 4. Also try a replay and spectating; note what it prints (it should say

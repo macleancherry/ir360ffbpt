@@ -1,8 +1,15 @@
-//! `--dump-torque`: print each tick's torque samples to the console.
+//! `--dump-torque`: print each tick's torque samples to the console and to
+//! `ffb360-dump.txt` next to the exe. The file is written directly (and
+//! flushed every line) because redirecting a GUI-subsystem exe's output in
+//! PowerShell is unreliable, and Ctrl+C there discards it.
 
+use std::fs::File;
+use std::io::Write;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::Duration;
+use std::time::Instant;
 
 use irsdk::{Connection, Error, Frame, Header, Mem, Session, Tick, TickTracker, read_float};
 
@@ -10,18 +17,46 @@ use irsdk::{Connection, Error, Frame, Header, Mem, Session, Tick, TickTracker, r
 /// not fill these while its own force feedback is off.
 const SCALE_VARS: [&str; 2] = ["SteeringWheelMaxForceNm", "SteeringWheelPeakForceNm"];
 
+static FILE: Mutex<Option<File>> = Mutex::new(None);
+static START: OnceLock<Instant> = OnceLock::new();
+
+/// Print a line to the console and the dump file.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        let line = format!($($arg)*);
+        println!("{line}");
+        if let Some(f) = FILE.lock().unwrap().as_mut() {
+            let _ = writeln!(f, "{line}");
+            let _ = f.flush();
+        }
+    }};
+}
+
 const RETRY: Duration = Duration::from_secs(1);
 const WAIT_MS: u32 = 200;
 
 /// Runs until the process is killed (Ctrl+C).
 pub fn run(mut capture: Option<PathBuf>) {
-    println!("Waiting for iRacing... (Ctrl+C to quit)");
+    START.get_or_init(Instant::now);
+    let path = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("ffb360-dump.txt")))
+        .unwrap_or_else(|| PathBuf::from("ffb360-dump.txt"));
+    match File::create(&path) {
+        Ok(f) => {
+            *FILE.lock().unwrap() = Some(f);
+            println!("Writing to {}", path.display());
+        }
+        Err(e) => println!("Cannot write {}: {e}", path.display()),
+    }
+    say!("Waiting for iRacing... (Ctrl+C to quit)");
+    say!("     time      tick where   km/h  torque samples (N·m, oldest first)");
     loop {
         match Connection::open() {
             Ok(conn) => {
-                println!("Connected to iRacing telemetry.");
+                say!("Connected to iRacing telemetry.");
                 stream(&conn, &mut capture);
-                println!("iRacing session ended. Waiting for iRacing...");
+                say!("iRacing session ended. Waiting for iRacing...");
             }
             Err(_) => sleep(RETRY),
         }
@@ -36,7 +71,7 @@ fn stream(conn: &Connection, capture: &mut Option<PathBuf>) {
     let mut last_err: Option<Error> = None;
     let mut report = |e: Error| {
         if last_err.as_ref() != Some(&e) {
-            println!("{e}");
+            say!("{e}");
             last_err = Some(e);
         }
     };
@@ -81,8 +116,8 @@ fn print_scale(conn: &Connection, last: &mut [Option<Option<f32>>]) {
         let now = read_float(conn, name);
         if Some(now) != *last {
             match now {
-                Some(v) => println!("{name} = {v:.2} N·m"),
-                None => println!("{name} not available"),
+                Some(v) => say!("{name} = {v:.2} N·m"),
+                None => say!("{name} not available"),
             }
             *last = Some(now);
         }
@@ -96,8 +131,12 @@ fn print_frame(f: &Frame, missed: u32) {
     } else {
         String::new()
     };
-    println!(
-        "{:>9} {} {} N·m{miss}",
+    let t = START.get_or_init(Instant::now).elapsed().as_secs_f64();
+    let speed = f
+        .speed_ms
+        .map_or("     -".to_string(), |v| format!("{:6.1}", v * 3.6));
+    say!(
+        "{t:9.3}s {:>9} {} {speed} {}{miss}",
         f.tick,
         if f.on_track { "track" } else { "off  " },
         samples.join(" ")
@@ -112,7 +151,7 @@ fn save_capture(conn: &Connection, f: &Frame, capture: &mut Option<PathBuf>) {
     let Some(path) = capture.take() else { return };
     let mut img = vec![0u8; conn.len()];
     if !conn.read(0, &mut img) {
-        println!("capture failed: could not read the memory map");
+        say!("capture failed: could not read the memory map");
         return;
     }
     if let Some(h) = Header::read(&img) {
@@ -125,7 +164,7 @@ fn save_capture(conn: &Connection, f: &Frame, capture: &mut Option<PathBuf>) {
         }
     }
     match std::fs::write(&path, &img) {
-        Ok(()) => println!("Saved snapshot ({} bytes) to {}", img.len(), path.display()),
-        Err(e) => println!("capture failed: {e}"),
+        Ok(()) => say!("Saved snapshot ({} bytes) to {}", img.len(), path.display()),
+        Err(e) => say!("capture failed: {e}"),
     }
 }
