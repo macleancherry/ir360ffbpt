@@ -11,6 +11,10 @@ use crate::{Error, ForceOutput, Scaling};
 /// After the wheel is (re)acquired, force fades in over this long instead
 /// of arriving at full strength in one step.
 pub const RAMP: Duration = Duration::from_secs(1);
+/// After force was zeroed (car reset, leaving and rejoining the car, a
+/// telemetry gap) it fades back in over this long, so it never resumes
+/// with a click.
+pub const RESUME_RAMP: Duration = Duration::from_millis(300);
 
 pub struct Stream<B: ForceOutput> {
     out: B,
@@ -21,6 +25,8 @@ pub struct Stream<B: ForceOutput> {
     /// When the first force after start was sent; the fade-in runs from here.
     ramp_from: Option<Duration>,
     ramp: Duration,
+    /// Force was zeroed after the first fade-in: the next one is short.
+    resumed: bool,
     /// Samples sent and how many of them were clipped, since last taken.
     sent: u32,
     clipped: u32,
@@ -45,6 +51,7 @@ impl<B: ForceOutput> Stream<B> {
             panicked: false,
             ramp_from: None,
             ramp: RAMP,
+            resumed: false,
             sent: 0,
             clipped: 0,
         }
@@ -129,10 +136,15 @@ impl<B: ForceOutput> Stream<B> {
             Action::Set(torque) => {
                 let from = *self.ramp_from.get_or_insert(now);
                 let since = now.saturating_sub(from);
-                let fade = if since >= self.ramp {
+                let ramp = if self.resumed {
+                    self.ramp.min(RESUME_RAMP)
+                } else {
+                    self.ramp
+                };
+                let fade = if since >= ramp {
                     1.0
                 } else {
-                    since.as_secs_f32() / self.ramp.as_secs_f32()
+                    since.as_secs_f32() / ramp.as_secs_f32()
                 };
                 self.sent += 1;
                 self.clipped += u32::from(self.scaling.clips(torque));
@@ -143,7 +155,12 @@ impl<B: ForceOutput> Stream<B> {
                     return Err(err);
                 }
             }
-            Action::Zero => self.out.zero(),
+            Action::Zero => {
+                self.out.zero();
+                if self.ramp_from.take().is_some() {
+                    self.resumed = true;
+                }
+            }
         }
         Ok(Some(e))
     }
@@ -262,6 +279,35 @@ mod tests {
         drain(&mut s, ms(20));
         assert_eq!(s.take_clipping(), Some(2.0 / 6.0));
         assert_eq!(s.take_clipping(), None, "count resets");
+    }
+
+    #[test]
+    fn force_fades_back_in_after_a_car_reset() {
+        let (mut s, log) = stream();
+        let full = [12.0; 6]; // 100% once faded in
+        let mut t = 0;
+        while t <= 1200 {
+            s.on_frame(ms(t), full, true);
+            drain(&mut s, ms(t + 16));
+            t += 16;
+        }
+        assert_eq!(*sets(&log).last().unwrap(), 1.0);
+        // Reset: off track for a moment, then back on with full torque.
+        s.on_frame(ms(t), full, false);
+        drain(&mut s, ms(t + 16));
+        let before = sets(&log).len();
+        t += 200;
+        let back = t;
+        while t <= back + 500 {
+            s.on_frame(ms(t), full, true);
+            drain(&mut s, ms(t + 16));
+            t += 16;
+        }
+        let out = sets(&log)[before..].to_vec();
+        assert_eq!(out[0], 0.0, "resumes from zero, no click");
+        assert!(out.windows(2).all(|w| w[1] >= w[0]), "never jumps back");
+        assert!(out[1] < 0.2, "first step is small: {}", out[1]);
+        assert_eq!(*out.last().unwrap(), 1.0, "full force within 0.3 s");
     }
 
     #[test]
