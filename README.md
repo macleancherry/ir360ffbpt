@@ -28,8 +28,9 @@ update rate. It was built for MOZA bases, which iRacing otherwise drives at
   invert, plus an optional strength and safety limit under **Adjust strength
   and safety limit**.
 - **Safe first drive.** A new wheel runs at 25% strength until you've confirmed
-  on track that it pulls back towards the centre, and force always fades in
-  over a second when ffb360 takes the wheel.
+  on track that it pulls back towards the centre. Force fades in over a
+  second when ffb360 takes the wheel, and over a third of a second after a
+  car reset, so it never comes back with a jolt.
 - **Guided setup.** A setup window opens on first run. Pick your wheel, press
   Test to check direction, and save.
 - **Force drops to zero** when telemetry stops, when you leave the car, when
