@@ -9,6 +9,8 @@ const ON_TRACK_VAR: &str = "IsOnTrack";
 /// iRacing's Strength (Max force) slider in N·m. Optional: not every
 /// session or build may publish it.
 const MAX_FORCE_VAR: &str = "SteeringWheelMaxForceNm";
+/// Car speed in m/s. Optional too.
+const SPEED_VAR: &str = "Speed";
 const MAX_READ_TRIES: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +55,8 @@ pub struct Frame {
     pub on_track: bool,
     /// iRacing's Strength in N·m, if published.
     pub max_force_nm: Option<f32>,
+    /// Car speed in m/s, if published.
+    pub speed_ms: Option<f32>,
 }
 
 /// Variable locations for one session, parsed once on attach.
@@ -61,6 +65,7 @@ pub struct Session {
     torque: Var,
     on_track: Var,
     max_force: Option<Var>,
+    speed: Option<Var>,
     num_vars: i32,
     var_header_offset: i32,
     buf_len: i32,
@@ -85,12 +90,17 @@ impl Session {
                 return Err(Error::BadVar(name));
             }
         }
-        let max_force = find_var(mem, &h, MAX_FORCE_VAR)
-            .filter(|v| v.ty == VarType::Float && v.count >= 1 && v.offset + 4 <= row_len);
+        let optional = |name| {
+            find_var(mem, &h, name)
+                .filter(|v| v.ty == VarType::Float && v.count >= 1 && v.offset + 4 <= row_len)
+        };
+        let max_force = optional(MAX_FORCE_VAR);
+        let speed = optional(SPEED_VAR);
         Ok(Session {
             torque,
             on_track,
             max_force,
+            speed,
             num_vars: h.num_vars,
             var_header_offset: h.var_header_offset,
             buf_len: h.buf_len,
@@ -114,16 +124,13 @@ impl Session {
 
             let mut t = [0u8; 4 * SAMPLES_PER_TICK];
             let mut on = [0u8; 1];
-            let mut mf = [0u8; 4];
             if !mem.read(row + self.torque.offset, &mut t)
                 || !mem.read(row + self.on_track.offset, &mut on)
             {
                 return Err(Error::Truncated);
             }
-            let max_force_nm = match self.max_force {
-                Some(v) if mem.read(row + v.offset, &mut mf) => Some(f32::from_le_bytes(mf)),
-                _ => None,
-            };
+            let max_force_nm = read_opt(mem, row, self.max_force);
+            let speed_ms = read_opt(mem, row, self.speed);
             if mem.read_i32(Header::tick_offset(i)) != Some(buf.tick_count) {
                 continue; // iRacing rewrote this buffer while we copied it
             }
@@ -136,10 +143,18 @@ impl Session {
                 torque,
                 on_track: on[0] != 0,
                 max_force_nm,
+                speed_ms,
             });
         }
         Err(Error::Torn)
     }
+}
+
+fn read_opt(mem: &(impl Mem + ?Sized), row: usize, var: Option<Var>) -> Option<f32> {
+    let v = var?;
+    let mut b = [0u8; 4];
+    mem.read(row + v.offset, &mut b)
+        .then(|| f32::from_le_bytes(b))
 }
 
 /// The newest value of a single-float variable, if iRacing publishes it.
@@ -219,11 +234,19 @@ mod tests {
         let img = ImageBuilder::new().max_force(39.6).build();
         let f = Session::attach(&img).unwrap().read_latest(&img).unwrap();
         assert_eq!(f.max_force_nm, Some(39.6));
+        assert_eq!(f.speed_ms, None);
         let f = Session::attach(&image())
             .unwrap()
             .read_latest(&image())
             .unwrap();
         assert_eq!(f.max_force_nm, None);
+    }
+
+    #[test]
+    fn reads_speed_when_published() {
+        let img = ImageBuilder::new().speed(12.5).build();
+        let f = Session::attach(&img).unwrap().read_latest(&img).unwrap();
+        assert_eq!((f.speed_ms, f.max_force_nm), (Some(12.5), None));
     }
 
     #[test]

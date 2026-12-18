@@ -21,6 +21,9 @@ pub struct Stream<B: ForceOutput> {
     /// When the first force after start was sent; the fade-in runs from here.
     ramp_from: Option<Duration>,
     ramp: Duration,
+    /// Samples sent and how many of them were clipped, since last taken.
+    sent: u32,
+    clipped: u32,
 }
 
 impl<B: ForceOutput> Stream<B> {
@@ -42,6 +45,8 @@ impl<B: ForceOutput> Stream<B> {
             panicked: false,
             ramp_from: None,
             ramp: RAMP,
+            sent: 0,
+            clipped: 0,
         }
     }
 
@@ -77,6 +82,14 @@ impl<B: ForceOutput> Stream<B> {
 
     pub fn stats(&self) -> Stats {
         self.pacer.stats()
+    }
+
+    /// Share of samples since the last call that hit the output ceiling,
+    /// or `None` if nothing was sent. Resets the count.
+    pub fn take_clipping(&mut self) -> Option<f32> {
+        let r = (self.sent > 0).then(|| self.clipped as f32 / self.sent as f32);
+        (self.sent, self.clipped) = (0, 0);
+        r
     }
 
     pub fn is_streaming(&self) -> bool {
@@ -121,6 +134,8 @@ impl<B: ForceOutput> Stream<B> {
                 } else {
                     since.as_secs_f32() / self.ramp.as_secs_f32()
                 };
+                self.sent += 1;
+                self.clipped += u32::from(self.scaling.clips(torque));
                 if let Err(err) = self.out.set(self.scaling.apply(torque) * fade) {
                     self.out.zero();
                     self.pacer.stop(now);
@@ -237,6 +252,16 @@ mod tests {
         let half = out[(out.len() as f32 * 0.4) as usize];
         assert!(half > 0.2 && half < 0.8, "fading at {half}");
         assert_eq!(*out.last().unwrap(), 1.0, "full force after the ramp");
+    }
+
+    #[test]
+    fn clipping_is_counted_per_sample() {
+        let (mut s, _log) = stream();
+        assert_eq!(s.take_clipping(), None);
+        s.on_frame(ms(0), T, true); // 12 and 24 N·m reach 100% at 12 N·m
+        drain(&mut s, ms(20));
+        assert_eq!(s.take_clipping(), Some(2.0 / 6.0));
+        assert_eq!(s.take_clipping(), None, "count resets");
     }
 
     #[test]

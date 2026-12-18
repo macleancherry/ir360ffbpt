@@ -19,6 +19,28 @@ pub const DEFAULT_IRACING_NM: f32 = 40.0;
 /// Plausible iRacing Strength values; anything else is ignored.
 pub const STRENGTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=200.0;
 
+/// iRacing's default `steeringForceParkedPct`.
+pub const DEFAULT_PARKED_PCT: f32 = 0.33;
+/// Parked force blends back to full by this speed (m/s, about 7 km/h), so
+/// pulling away never gives a jolt.
+pub const PARKED_BLEND_MS: f32 = 2.0;
+
+/// Force multiplier for "Reduce force when parked": `parked_pct` at a
+/// standstill, rising linearly to 1.0 at [`PARKED_BLEND_MS`]. Unknown
+/// speed means no reduction.
+pub fn parked_factor(parked_pct: f32, speed_ms: Option<f32>) -> f32 {
+    let Some(v) = speed_ms.filter(|v| v.is_finite()) else {
+        return 1.0;
+    };
+    let pct = if parked_pct.is_finite() {
+        parked_pct.clamp(0.0, 1.0)
+    } else {
+        DEFAULT_PARKED_PCT
+    };
+    let moving = (v.abs() / PARKED_BLEND_MS).min(1.0);
+    pct + (1.0 - pct) * moving
+}
+
 /// A Strength value from telemetry, if it is usable.
 pub fn usable_strength(nm: Option<f32>) -> Option<f32> {
     nm.filter(|v| v.is_finite() && STRENGTH_RANGE.contains(v))
@@ -47,6 +69,8 @@ pub struct Profile {
     /// per-car changes and the F9 auto button carry over. `iracing_nm` is
     /// the fallback.
     pub auto_strength: bool,
+    /// Reduce force when parked, like iRacing's setting of that name.
+    pub reduce_when_parked: bool,
     /// Use `gain` and `max_output`. Off means exact pass-through. `None`
     /// only while parsing a file written before this setting existed.
     #[serde(default)]
@@ -71,6 +95,7 @@ impl Default for Profile {
             max_torque_nm: profiles::UNKNOWN_PEAK_NM,
             iracing_nm: DEFAULT_IRACING_NM,
             auto_strength: true,
+            reduce_when_parked: true,
             adjust: Some(false),
             gain: 1.0,
             max_output: 1.0,
@@ -356,6 +381,10 @@ impl Config {
                 "follow iRacing's Strength when telemetry has it",
             );
             s += &line(
+                format!("reduce_when_parked = {}", p.reduce_when_parked),
+                "less force at a standstill, like iRacing",
+            );
+            s += &line(
                 format!("adjust = {}", p.adjusting()),
                 "false: exact pass-through (gain and max_output unused)",
             );
@@ -598,5 +627,28 @@ mod tests {
         let (c, _) = Config::load_or_create(&path).unwrap();
         assert_eq!(c, Config::default());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parked_force_blends_back_smoothly() {
+        assert_eq!(parked_factor(0.33, Some(0.0)), 0.33);
+        assert_eq!(parked_factor(0.33, Some(-0.0)), 0.33);
+        assert!((parked_factor(0.5, Some(1.0)) - 0.75).abs() < 1e-6);
+        assert_eq!(parked_factor(0.33, Some(PARKED_BLEND_MS)), 1.0);
+        assert_eq!(parked_factor(0.33, Some(80.0)), 1.0);
+        assert_eq!(
+            parked_factor(0.33, Some(-1.0)),
+            parked_factor(0.33, Some(1.0))
+        );
+        assert_eq!(parked_factor(0.33, None), 1.0);
+        assert_eq!(parked_factor(0.33, Some(f32::NAN)), 1.0);
+        assert_eq!(parked_factor(f32::NAN, Some(0.0)), DEFAULT_PARKED_PCT);
+        assert_eq!(parked_factor(7.0, Some(0.0)), 1.0);
+        let mut prev = 0.33;
+        for k in 0..=40 {
+            let f = parked_factor(0.33, Some(k as f32 * 0.1));
+            assert!(f >= prev && f - prev < 0.05, "smooth at {k}");
+            prev = f;
+        }
     }
 }

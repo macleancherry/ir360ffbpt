@@ -39,6 +39,14 @@ impl Issue {
     }
 }
 
+/// iRacing's parked force share, `steeringForceParkedPct` (0.0 to 1.0).
+pub fn parked_pct(ini: &str) -> Option<f32> {
+    get(ini, "steeringForceParkedPct")?
+        .parse::<f32>()
+        .ok()
+        .filter(|v| (0.0..=1.0).contains(v))
+}
+
 /// Value of `key` (case-insensitive), ignoring comments and sections.
 pub fn get<'a>(ini: &'a str, key: &str) -> Option<&'a str> {
     ini.lines().find_map(|line| {
@@ -126,6 +134,14 @@ mod tests {
             vid: 0x346E,
             pid: 6,
         }
+    }
+
+    #[test]
+    fn reads_parked_pct() {
+        let ini = "[Force Feedback]\nsteeringForceParkedPct=0.330000      ; parked\n";
+        assert_eq!(parked_pct(ini), Some(0.33));
+        assert_eq!(parked_pct("steeringForceParkedPct=3\n"), None);
+        assert_eq!(parked_pct(""), None);
     }
 
     #[test]

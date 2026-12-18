@@ -24,6 +24,8 @@ pub enum Msg {
         on_track: bool,
         /// iRacing's Strength in N·m, if telemetry publishes it.
         max_force_nm: Option<f32>,
+        /// Car speed in m/s, if published.
+        speed_ms: Option<f32>,
     },
     /// iRacing session ended or went away.
     Disconnected,
@@ -104,6 +106,7 @@ fn stream(shared: &Shared, conn: &Connection, send: &impl Fn(Msg)) -> bool {
                         torque: f.torque,
                         on_track: f.on_track,
                         max_force_nm: f.max_force_nm,
+                        speed_ms: f.speed_ms,
                     });
                 }
                 Tick::Restarted => send(Msg::Frame {
@@ -111,6 +114,7 @@ fn stream(shared: &Shared, conn: &Connection, send: &impl Fn(Msg)) -> bool {
                     torque: f.torque,
                     on_track: f.on_track,
                     max_force_nm: f.max_force_nm,
+                    speed_ms: f.speed_ms,
                 }),
             },
             Err(Error::NotConnected) => return attached,

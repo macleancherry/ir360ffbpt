@@ -33,6 +33,7 @@ pub struct ImageBuilder {
     torque: bool,
     torque_count: usize,
     max_force: Option<f32>,
+    speed: Option<f32>,
     bufs: [(i32, [f32; 6], bool); MAX_BUFS],
 }
 
@@ -46,6 +47,7 @@ impl ImageBuilder {
             torque: true,
             torque_count: 6,
             max_force: None,
+            speed: None,
             bufs: [(1, [0.0; 6], true); MAX_BUFS],
         }
     }
@@ -76,6 +78,11 @@ impl ImageBuilder {
     /// Publish SteeringWheelMaxForceNm with this value in every buffer.
     pub fn max_force(mut self, nm: f32) -> Self {
         self.max_force = Some(nm);
+        self
+    }
+    /// Publish Speed (m/s) with this value in every buffer.
+    pub fn speed(mut self, ms: f32) -> Self {
+        self.speed = Some(ms);
         self
     }
     pub fn tick(mut self, t: i32) -> Self {
@@ -128,12 +135,18 @@ impl ImageBuilder {
             ty: 4,
             count: 1,
         });
-        if self.max_force.is_some() {
-            vars.push(VarDef {
-                name: "SteeringWheelMaxForceNm",
-                ty: 4,
-                count: 1,
-            });
+        let optional = [
+            ("SteeringWheelMaxForceNm", self.max_force),
+            ("Speed", self.speed),
+        ];
+        for (name, v) in optional {
+            if v.is_some() {
+                vars.push(VarDef {
+                    name,
+                    ty: 4,
+                    count: 1,
+                });
+            }
         }
 
         // Row layout: each var packed in order, 4-byte aligned.
@@ -185,9 +198,11 @@ impl ImageBuilder {
                 }
             }
             img[row + offsets[on_idx]] = u8::from(*on);
-            if let Some(nm) = self.max_force {
-                let at = row + offsets[vars.len() - 1];
-                img[at..at + 4].copy_from_slice(&nm.to_le_bytes());
+            for (name, v) in optional {
+                let Some(v) = v else { continue };
+                let k = vars.iter().position(|d| d.name == name).unwrap();
+                let at = row + offsets[k];
+                img[at..at + 4].copy_from_slice(&v.to_le_bytes());
             }
         }
         img
