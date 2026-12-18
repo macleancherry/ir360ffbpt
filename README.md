@@ -19,6 +19,11 @@ update rate. It was built for MOZA bases, which iRacing otherwise drives at
   point, nothing added or taken away.
 - **Follows your iRacing settings.** Strength is read live from iRacing, so
   per-car values and the F9 auto button carry over without touching ffb360.
+- **Reduce force when parked.** Like iRacing's own option: force drops to
+  iRacing's parked level when the car is stopped and blends back smoothly as
+  you pull away.
+- **Clipping readout.** The tray tooltip shows how often the force hits 100%,
+  so you can tell at a glance whether Strength is set too low.
 - **Unfiltered signal.** No added effects, filters or smoothing. Optional
   invert, plus an optional strength and safety limit under **Adjust strength
   and safety limit**.
@@ -104,6 +109,7 @@ model = "MOZA R12"
 max_torque_nm = 12.0    # base's peak torque, for reference
 iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
 auto_strength = true    # follow iRacing's Strength when telemetry has it
+reduce_when_parked = true  # less force at a standstill, like iRacing
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0
@@ -114,6 +120,8 @@ With `adjust = false`, force sent to the wheel is `torque / Strength`,
 clamped to ±1 and inverted if set: the same mapping iRacing uses with its own
 force feedback. With `adjust = true` it is also multiplied by strength and
 capped at the safety limit. `first_drive = true` multiplies by 0.25.
+`reduce_when_parked = true` multiplies by iRacing's `steeringForceParkedPct`
+(app.ini, default 0.33) at a standstill, rising to 1.0 by 2 m/s (7 km/h).
 Strength is iRacing's own value from telemetry when `auto_strength` is on and
 iRacing publishes it, otherwise `iracing_nm`.
 

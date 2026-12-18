@@ -1,5 +1,6 @@
-/// The only processing ffb360 does (FR4): gain, max torque scaling,
-/// optional invert, a hard clamp to ±1.0 and the `max_output` ceiling.
+/// The output-side processing (FR4): gain, max torque scaling, optional
+/// invert, a hard clamp to ±1.0 and the `max_output` ceiling. The app may
+/// also apply iRacing's parked reduction before torque reaches the stream.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scaling {
     /// Strength multiplier; higher is stronger.
@@ -41,6 +42,15 @@ impl Scaling {
         let f = torque_nm / self.max_torque_nm * self.gain.max(0.0);
         let f = if self.invert { -f } else { f };
         f.clamp(-1.0, 1.0).clamp(-cap, cap)
+    }
+
+    /// The sample is held at the output's ceiling (100%, or the safety
+    /// limit if lower): what iRacing shows as a red force bar. Reporting
+    /// only; it does not change the output.
+    pub fn clips(&self, torque_nm: f32) -> bool {
+        let out = self.apply(torque_nm).abs();
+        let cap = self.max_output.clamp(0.0, 1.0).min(1.0);
+        out > 0.0 && out >= cap
     }
 }
 
@@ -85,6 +95,19 @@ mod tests {
         assert_eq!(s(1.0, 12.0, false, 0.25).apply(1.2), 0.1);
         assert_eq!(s(1.0, 12.0, false, 5.0).apply(30.0), 1.0);
         assert_eq!(s(1.0, 12.0, false, -1.0).apply(6.0), 0.0);
+    }
+
+    #[test]
+    fn clipping_is_reported_at_the_ceiling() {
+        let full = s(1.0, 40.0, false, 1.0);
+        assert!(!full.clips(39.0));
+        assert!(full.clips(40.0));
+        assert!(full.clips(-80.0));
+        assert!(!full.clips(0.0));
+        let capped = s(1.0, 40.0, true, 0.5);
+        assert!(!capped.clips(10.0));
+        assert!(capped.clips(-20.0));
+        assert!(!full.clips(f32::NAN));
     }
 
     #[test]

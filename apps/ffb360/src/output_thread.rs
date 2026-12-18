@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use output::{DeviceInfo, DinputOutput, Stream};
 
-use crate::config::{Config, Profile, usable_strength};
+use crate::config::{Config, DEFAULT_PARKED_PCT, Profile, parked_factor, usable_strength};
 use crate::profiles;
 
 use crate::clock;
@@ -46,6 +46,8 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
     // iRacing's Strength from telemetry, if usable.
     let mut live: Option<f32> = None;
     let mut live_logged = false;
+    // iRacing's parked force share while the profile reduces parked force.
+    let mut parked: Option<f32> = None;
 
     while !shared.quitting() {
         // Messages from the reader.
@@ -56,6 +58,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                     torque,
                     on_track,
                     max_force_nm,
+                    speed_ms,
                 } => {
                     want_device = true;
                     let now_live = usable_strength(max_force_nm);
@@ -75,7 +78,8 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                         }
                     }
                     if let Some(s) = stream.as_mut() {
-                        s.on_frame(arrival, torque, on_track);
+                        let f = parked.map_or(1.0, |pct| parked_factor(pct, speed_ms));
+                        s.on_frame(arrival, torque.map(|t| t * f), on_track);
                     }
                 }
                 Msg::Disconnected => {
@@ -101,6 +105,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
                 match active_profile(&config, &shared) {
                     Some(p) => {
                         apply(s, &shared, &p, live);
+                        parked = parked_pct(&p);
                         log::info!("profile applied: {}", p.describe());
                     }
                     None => {
@@ -126,6 +131,7 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
         if want_device && !hold_off && stream.is_none() && now >= next_retry {
             match acquire(&config, &shared, live) {
                 Ok(s) => {
+                    parked = active_profile(&config, &shared).and_then(|p| parked_pct(&p));
                     shared.set_error(None);
                     last_open_err.clear();
                     stream = Some(s);
@@ -170,16 +176,19 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
             let task_manager = cpu / crate::timing::cores() as f64;
             shared.set_rate(s.rate_hz);
             shared.set_cpu(task_manager);
+            let clipping = stream.as_mut().and_then(|s| s.take_clipping());
+            shared.set_clipping(clipping);
             if s.sent > 0 {
                 log::info!(
-                    "stats: {:.1} Hz, late p50 {:.3} ms p99 {:.3} ms max {:.3} ms, missed ticks {}, CPU {:.2}% of one core ({:.2}% in Task Manager)",
+                    "stats: {:.1} Hz, late p50 {:.3} ms p99 {:.3} ms max {:.3} ms, missed ticks {}, CPU {:.2}% of one core ({:.2}% in Task Manager), clipping {:.1}%",
                     s.rate_hz,
                     s.p50_ms,
                     s.p99_ms,
                     s.max_ms,
                     shared.missed_ticks.load(Ordering::Relaxed),
                     cpu,
-                    task_manager
+                    task_manager,
+                    clipping.unwrap_or(0.0) * 100.0
                 );
             }
         }
@@ -210,6 +219,20 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Msg>, wake: Arc<Event>, stats_every
     shared.wheel_held.store(false, Ordering::SeqCst);
     shared.streaming.store(false, Ordering::Relaxed);
     log::info!("output stopped, force zeroed");
+}
+
+/// iRacing's parked force share if the profile reduces parked force:
+/// `steeringForceParkedPct` from app.ini, or iRacing's default.
+fn parked_pct(p: &Profile) -> Option<f32> {
+    if !p.reduce_when_parked {
+        return None;
+    }
+    let pct = crate::winutil::app_ini()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|ini| crate::appini::parked_pct(&ini))
+        .unwrap_or(DEFAULT_PARKED_PCT);
+    log::info!("parked force {:.0}% (steeringForceParkedPct)", pct * 100.0);
+    Some(pct)
 }
 
 /// The profile of the wheel in use.

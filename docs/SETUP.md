@@ -55,6 +55,7 @@ first time, the setup window opens:
 | Peak (N·m) | The base's peak torque from its spec sheet, for reference. |
 | iRacing strength | The N·m figure next to **Strength** in iRacing's wheel force feedback settings. Torque at this value is 100% output, exactly as when iRacing drives the wheel. Higher is weaker. Defaults to 40. Used when iRacing doesn't report its Strength. |
 | Follow iRacing's Strength automatically | On by default. Reads Strength from iRacing's telemetry, so per-car values and the F9 auto button carry over. The tray tooltip shows which Strength is in use and where it came from. |
+| Reduce force when parked (like iRacing) | On by default. At a standstill force drops to iRacing's parked level (`steeringForceParkedPct` in app.ini, 33% unless you changed it), then blends back to full by walking pace (7 km/h). |
 | Adjust strength and safety limit | Off by default: exact pass-through, scaled the same as iRacing's own force feedback. Tick it to use the two settings below. |
 | Strength | Multiplies iRacing's torque; higher is stronger. Useful if strong cars clip on your base. |
 | Safety limit | Hard ceiling on output. |
@@ -68,6 +69,13 @@ first time, the setup window opens:
 **Save** writes `ffb360.toml` next to the exe; changes apply straight away.
 While the setup window is open ffb360 lets go of the wheel so **Test** can
 use it.
+
+### Clipping
+
+Hover the tray icon while driving: `clipping 3%` means 3% of samples were at
+100% output in the last 10 seconds, the same moments iRacing's force bar shows
+red. A few percent in hard corners is normal. If it is much higher, raise
+Strength in iRacing (higher is weaker). The log records it every 10 seconds.
 
 ### CPU
 
@@ -89,6 +97,7 @@ model = "MOZA R12"
 max_torque_nm = 12.0    # base's peak torque, for reference
 iracing_nm = 39.6       # iRacing's Strength in N·m: this torque = 100% output
 auto_strength = true    # follow iRacing's Strength when telemetry has it
+reduce_when_parked = true  # less force at a standstill, like iRacing
 adjust = false          # false: exact pass-through (gain and max_output unused)
 gain = 1.0              # strength: 1.0 = 100%, higher = stronger
 max_output = 1.0        # safety limit, 0.0 to 1.0

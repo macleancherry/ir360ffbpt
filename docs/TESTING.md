@@ -76,6 +76,11 @@ limit** unticked for exact pass-through), Save, and drive 10 laps. With
 **iRacing strength** matching iRacing's Strength N·m, the weight should match
 iRacing's own force feedback. Compare feel with native and MAIRA.
 
+Parked force and clipping (from v0.3.1): stopped in the pits, the wheel
+should be noticeably lighter than when moving, and get heavier smoothly as you
+pull away. While driving, the tray tooltip should show `clipping N%`; report
+the figure you see on a typical lap.
+
 Strength following (from v0.3.0-beta.8): on track, hover the tray icon. It
 should say `Strength 39.6 N·m from iRacing` (your value). Change Strength in
 iRacing's settings while in the car: the tooltip and the log line

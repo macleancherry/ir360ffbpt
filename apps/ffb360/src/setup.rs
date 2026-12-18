@@ -59,6 +59,7 @@ const ID_STARTUP: i32 = 120;
 const ID_FIRST: i32 = 121;
 const ID_IRACING: i32 = 122;
 const ID_AUTO: i32 = 123;
+const ID_PARKED: i32 = 124;
 
 // Messages from worker threads.
 const WM_TEST_DONE: u32 = WM_APP + 10;
@@ -167,7 +168,7 @@ fn create() -> Result<HWND, String> {
             left: 0,
             top: 0,
             right: 460,
-            bottom: 548,
+            bottom: 572,
         };
         let _ = AdjustWindowRectEx(&mut rect, style, false, WINDOW_EX_STYLE(0));
         let title = HSTRING::from(format!(
@@ -318,26 +319,34 @@ fn build_controls(h: HWND) {
         ID_FIRST,
         (270, 208, 180, 20),
     );
-    label(h, "", ID_NOTE, (12, 234, 436, 54));
+    control(
+        h,
+        w!("BUTTON"),
+        "Reduce force when parked (like iRacing)",
+        tab | BS_AUTOCHECKBOX,
+        ID_PARKED,
+        (120, 232, 330, 20),
+    );
+    label(h, "", ID_NOTE, (12, 258, 436, 54));
 
-    label(h, "iRacing", 0, (12, 296, 100, 20));
-    label(h, "", ID_INI, (120, 296, 250, 44));
-    button("Fix app.ini", ID_FIX, (378, 292, 70, 24));
+    label(h, "iRacing", 0, (12, 320, 100, 20));
+    label(h, "", ID_INI, (120, 320, 250, 44));
+    button("Fix app.ini", ID_FIX, (378, 316, 70, 24));
 
-    button("Test", ID_TEST, (12, 346, 96, 26));
+    button("Test", ID_TEST, (12, 370, 96, 26));
     label(
         h,
         "Sends a gentle pulse: the wheel should turn left, then right.",
         ID_TEST_LBL,
-        (120, 344, 328, 34),
+        (120, 368, 328, 34),
     );
 
-    label(h, "Advanced", 0, (12, 390, 100, 20));
-    label(h, "Timing precision", 0, (12, 417, 100, 20));
-    slider(ID_SPIN, (114, 412, 260, 30));
-    label(h, "", ID_SPIN_LBL, (380, 417, 70, 20));
-    label(h, "", ID_SPIN_CPU, (120, 444, 328, 20));
-    button("Optimise timing", ID_OPTIMISE, (120, 468, 120, 26));
+    label(h, "Advanced", 0, (12, 414, 100, 20));
+    label(h, "Timing precision", 0, (12, 441, 100, 20));
+    slider(ID_SPIN, (114, 436, 260, 30));
+    label(h, "", ID_SPIN_LBL, (380, 441, 70, 20));
+    label(h, "", ID_SPIN_CPU, (120, 468, 328, 20));
+    button("Optimise timing", ID_OPTIMISE, (120, 492, 120, 26));
 
     control(
         h,
@@ -345,7 +354,7 @@ fn build_controls(h: HWND) {
         "Save",
         tab | BS_DEFPUSHBUTTON,
         ID_SAVE,
-        (268, 510, 86, 28),
+        (268, 534, 86, 28),
     );
     control(
         h,
@@ -353,9 +362,9 @@ fn build_controls(h: HWND) {
         "Start ffb360 with Windows",
         tab | BS_AUTOCHECKBOX,
         ID_STARTUP,
-        (12, 514, 240, 20),
+        (12, 538, 240, 20),
     );
-    button("Cancel", ID_CANCEL, (362, 510, 86, 28));
+    button("Cancel", ID_CANCEL, (362, 534, 86, 28));
 
     send(h, ID_STRENGTH, TBM_SETRANGE, 1, STRENGTH_MAX as isize);
     send(h, ID_LIMIT, TBM_SETRANGE, 1, 100);
@@ -446,8 +455,8 @@ fn refresh_wheels() {
         }
         send(h, ID_WHEEL, CB_SETCURSEL, 0, 0);
         for id in [
-            ID_MODEL, ID_PEAK, ID_IRACING, ID_AUTO, ID_ADJUST, ID_INVERT, ID_FIRST, ID_TEST,
-            ID_SAVE,
+            ID_MODEL, ID_PEAK, ID_IRACING, ID_AUTO, ID_PARKED, ID_ADJUST, ID_INVERT, ID_FIRST,
+            ID_TEST, ID_SAVE,
         ] {
             enable(h, id, !none);
         }
@@ -496,6 +505,13 @@ fn load_profile() {
         enable(h, ID_PEAK, profiles::preset(&p.model).is_none());
         set_text(h, ID_IRACING, &format!("{}", p.iracing_nm));
         send(h, ID_AUTO, BM_SETCHECK, usize::from(p.auto_strength), 0);
+        send(
+            h,
+            ID_PARKED,
+            BM_SETCHECK,
+            usize::from(p.reduce_when_parked),
+            0,
+        );
         s.kept = (
             (p.gain * 100.0).round() as i32,
             (p.max_output * 100.0).round() as i32,
@@ -640,6 +656,7 @@ fn read_profile(s: &Setup, d: &DeviceInfo) -> Result<Profile, String> {
         max_torque_nm: peak,
         iracing_nm,
         auto_strength: send(h, ID_AUTO, BM_GETCHECK, 0, 0) == 1,
+        reduce_when_parked: send(h, ID_PARKED, BM_GETCHECK, 0, 0) == 1,
         adjust: Some(adjusting(h)),
         gain: s.kept.0 as f32 / 100.0,
         max_output: s.kept.1 as f32 / 100.0,

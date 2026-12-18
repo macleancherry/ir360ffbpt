@@ -46,6 +46,8 @@ pub struct Shared {
     rate_centihz: AtomicU64,
     /// Process CPU as Task Manager shows it (share of all cores), ×100.
     cpu_centipct: AtomicU64,
+    /// Share of samples at the output ceiling, ×10000 plus one; 0 for none.
+    clip: AtomicU64,
     error: Mutex<Option<String>>,
     pub last_error: Mutex<Option<String>>,
     /// The wheel in use and its safety limit.
@@ -111,6 +113,19 @@ impl Shared {
             .store((task_manager_pct * 100.0).round() as u64, Ordering::Relaxed);
     }
 
+    pub fn set_clipping(&self, share: Option<f32>) {
+        let v = share.map_or(0, |s| (s.clamp(0.0, 1.0) * 10000.0).round() as u64 + 1);
+        self.clip.store(v, Ordering::Relaxed);
+    }
+
+    /// Share of samples clipped in the last stats window.
+    pub fn clipping(&self) -> Option<f32> {
+        match self.clip.load(Ordering::Relaxed) {
+            0 => None,
+            v => Some((v - 1) as f32 / 10000.0),
+        }
+    }
+
     pub fn cpu(&self) -> f64 {
         self.cpu_centipct.load(Ordering::Relaxed) as f64 / 100.0
     }
@@ -135,7 +150,14 @@ impl Shared {
         let mut lines = vec![format!("ffb360 v{version}")];
         lines.push(match &status {
             Status::Streaming => {
-                format!("Streaming at {:.0} Hz, CPU {:.1}%", self.rate(), self.cpu())
+                let clip = self
+                    .clipping()
+                    .map_or(String::new(), |c| format!(", clipping {:.0}%", c * 100.0));
+                format!(
+                    "Streaming at {:.0} Hz, CPU {:.1}%{clip}",
+                    self.rate(),
+                    self.cpu()
+                )
             }
             Status::Error(e) => format!("Error: {e}"),
             s => s.label().to_string(),
@@ -206,6 +228,12 @@ mod tests {
             s.tooltip("0.3.0"),
             "ffb360 v0.3.0\nStreaming at 360 Hz, CPU 0.4%\nOutput limited to 25%\nUpdate available: v0.3.1"
         );
+        s.set_clipping(Some(0.034));
+        assert!(s.tooltip("0.3.0").contains("CPU 0.4%, clipping 3%\n"));
+        s.set_clipping(Some(0.0));
+        assert_eq!(s.clipping(), Some(0.0));
+        s.set_clipping(None);
+        assert_eq!(s.clipping(), None);
         s.set_error(Some("x".repeat(300)));
         assert_eq!(s.tooltip("0.3.0").chars().count(), 127);
     }
