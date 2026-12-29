@@ -96,7 +96,7 @@ jobs:
 
       - name: Create tag and release
         if: steps.version.outputs.needed == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
